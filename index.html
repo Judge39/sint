@@ -131,18 +131,20 @@ let showWeeks=false, editPlan=false, importMsg="";
 /* ---------------- 6-week plan ---------------- */
 const WEEKS=[
  "Set up and get a baseline. BP every day this week.",
- "Lock in the walk straight after dinner.",
- "Christmas plan: pick your zero-alcohol drink now, and what you'll say when offered one.",
- "Holiday week. One rule: no alcohol. Meds and the walk still happen.",
- "Back to routine. Look at two weeks of numbers.",
- "Hold steady. Note your averages and questions for the GP."];
+ "Lock in the walk straight after dinner. Pick your zero-alcohol Christmas drink now.",
+ "Christmas week. One rule: no alcohol. Meds and the walk still happen.",
+ "New Year week. Same rule: no alcohol. Back to the meal rotation the day after.",
+ "Back to routine. Look at your numbers so far.",
+ "Hold steady. Nothing new, just keep it going.",
+ "Final stretch. Note your averages and questions for the GP."];
 function planInfo(){
   const p=S.plan; if(!p||!p.retest) return null;
   const st=p.start||today;
   const left=between(today,p.retest), total=Math.max(between(st,p.retest),1);
   const dayIn=between(st,today)+1;
-  const week=Math.min(Math.max(Math.ceil(dayIn/7),1),6);
-  return {st,left,total,dayIn,week};
+  const weeks=Math.max(Math.ceil(total/7),1);
+  const week=Math.min(Math.max(Math.ceil(dayIn/7),1),weeks);
+  return {st,left,total,dayIn,week,weeks};
 }
 function wtPts(){
   const p=S.plan||{}, a=[];
@@ -206,7 +208,7 @@ const labels0=()=>S.medLabels||{};
 /* per-week averages across the plan, for the GP visit */
 function weeksTable(P){
   const rows=[];
-  for(let w=1;w<=6;w++){
+  for(let w=1;w<=P.weeks;w++){
     const a=addDays(P.st,(w-1)*7); if(between(a,today)<0) break;
     const ds=[];for(let i=0;i<7;i++){const x=addDays(a,i);if(between(x,today)>=0)ds.push(x)}
     const f=[],af=[],bs=[],bd=[];let wt=null;
@@ -277,10 +279,10 @@ function render(){
   const lastBP=bpKeys.length?S.days[bpKeys[bpKeys.length-1]].bp:null;
 
   const h=[];
-  const PH=planInfo(), hdrDay=PH&&PH.dayIn>0?PH.dayIn:dayN;
+  const PH0=planInfo(), PH=PH0&&PH0.dayIn<=PH0.total?PH0:null, hdrDay=PH&&PH.dayIn>0?PH.dayIn:dayN;
   h.push(`<div class="row" style="align-items:flex-end">
     <div><div class="eyebrow">${PH&&PH.dayIn>0?"Plan day":"Day"}</div>
-    <div class="mono" style="font-size:40px;font-weight:600;line-height:1;text-shadow:${tglow(C.text,10)}">${String(hdrDay).padStart(3,"0")}${PH&&PH.dayIn>0?`<span style="font-size:16px;color:var(--muted)"> / ${PH.total+1}</span>`:""}</div></div>
+    <div class="mono" style="font-size:40px;font-weight:600;line-height:1;text-shadow:${tglow(C.text,10)}">${String(hdrDay).padStart(3,"0")}${PH&&PH.dayIn>0?`<span style="font-size:16px;color:var(--muted)"> / ${PH.total}</span>`:""}</div></div>
     <div style="text-align:right"><div class="eyebrow">${PH&&PH.dayIn>0?"Plan week "+PH.week:"Week "+cycle}</div>
     <div class="mono" style="font-size:13px;color:var(--muted);margin-top:4px">${dayName(today)} · ${today}</div></div>
   </div>`);
@@ -354,13 +356,13 @@ function render(){
           <div class="mono" style="font-size:40px;font-weight:600;line-height:1;margin-top:4px;color:${lc};text-shadow:${tglow(C.purple,12)}">
             ${P.left>0?P.left:P.left===0?"Today":"Done"}</div>
           <div class="mono" style="font-size:11px;color:var(--muted);margin-top:4px">${P.left>0?(P.left===1?"day to go":"days to go"):""}</div></div>
-        <div style="text-align:right"><div class="eyebrow">Week ${P.week} of 6</div>
+        <div style="text-align:right"><div class="eyebrow">Week ${P.week} of ${P.weeks}</div>
           <div class="mono" style="font-size:13px;margin-top:4px">${pretty(S.plan.retest)}</div></div>
       </div>
       <div class="mt3" style="height:4px;background:var(--line);border-radius:2px;position:relative">
         <div style="position:absolute;left:0;top:0;bottom:0;width:${(pct*100).toFixed(1)}%;background:${C.purple};
           border-radius:2px;box-shadow:${glow(C.purple,6)}"></div></div>
-      ${P.left>=0?`<div class="mt3" style="font-size:14px;line-height:1.5">${WEEKS[P.week-1]}</div>`:""}
+      ${P.left>=0?`<div class="mt3" style="font-size:14px;line-height:1.5">${WEEKS[Math.min(P.week,WEEKS.length)-1]}</div>`:""}
       <div class="row mt4" style="align-items:baseline"><span class="eyebrow">${viewDate===today?"Today":short(viewDate)}</span>
         <span class="mono" style="font-size:12px;color:${done===items.length?C.green:C.muted}">${done}/${items.length}</span></div>
       <div class="mt2">${items.map(i=>`<button data-act="${i.act}" ${i.k?`data-k="${i.k}"`:""} ${i.to?`data-to="${i.to}"`:""} ${i.tag?`data-tag="${i.tag}"`:""}
