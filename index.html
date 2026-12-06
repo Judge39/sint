@@ -58,8 +58,8 @@ input{font:inherit;}
 <script>
 /* ---------------- constants ---------------- */
 const KEY = "stint-data-v1";
-const VERSION = "2.5";
-const BUILT = "2026-10-17";
+const VERSION = "2.6";
+const BUILT = "2026-12-06";
 
 const C = {line:"#2C3340",purple:"#A17BFF",green:"#3FBF7F",amber:"#F5A524",red:"#E5484B",
            teal:"#3FB6C4",text:"#E8EAF0",muted:"#79839A",surface:"#1B202B"};
@@ -115,6 +115,9 @@ function logicalToday(){const n=new Date(); if(n.getHours()<4) n.setDate(n.getDa
 const today=logicalToday();
 let viewDate=today;
 let showReview=false;
+let gluTag=null;
+const gluCol=v=>v<4?"#E5484B":v<=7.8?"#3FBF7F":v<=10?"#F5A524":"#E5484B";
+const gluAvg=x=>{const g=(x&&x.glu)||[];return g.length?g.reduce((s,r)=>s+r.v,0)/g.length:null};
 
 /* ---------------- derived ---------------- */
 const day=()=>S.days[viewDate]||{};
@@ -388,6 +391,40 @@ function render(){
     </div>
     <div class="mono mt2" style="font-size:11px;color:var(--muted)">Optional — take it when you take it.</div></div>`);
 
+  /* blood sugar */
+  const glu=d.glu||[];
+  const tag=gluTag||(glu.some(r=>r.k==="f")?"o":"f");
+  const gluTags=[["f","Fasting"],["a","After meal"],["o","Other"]];
+  const gluHist=strip.filter(ds=>gluAvg(S.days[ds])!==null);
+  const g7=[];for(let i=0;i<7;i++){const x=S.days[addDays(today,-i)];if(x&&x.glu)x.glu.forEach(r=>g7.push(r));}
+  const g7f=g7.filter(r=>r.k==="f");
+  const gluMean=a=>a.length?(a.reduce((s,r)=>s+r.v,0)/a.length).toFixed(1):"—";
+  h.push(`<div class="card pad mt2">
+    <div class="row" style="align-items:baseline"><span style="font-size:16px">Blood sugar</span>
+      <span class="mono" style="font-size:10px;color:var(--muted)">mmol/L</span></div>
+    ${glu.length?`<div class="mt3">${glu.map((r,i)=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--line)">
+      <span class="mono" style="font-size:11px;color:var(--muted)">${r.t?r.t+" · ":""}${(gluTags.find(g=>g[0]===r.k)||[0,"Other"])[1]}</span>
+      <span style="display:flex;align-items:center;gap:6px">
+        <span class="mono" style="font-size:20px;color:${gluCol(r.v)};text-shadow:${tglow(gluCol(r.v),8)}">${r.v.toFixed(1)}</span>
+        <button class="mono" data-act="rmglu" data-i="${i}" style="font-size:15px;color:var(--muted);padding:0 8px">×</button></span></div>`).join("")}</div>`:""}
+    <div class="mt3" style="display:flex;gap:6px">${gluTags.map(([k,l])=>{const on=tag===k;
+      return `<button data-act="glutag" data-k="${k}" style="flex:1;height:36px;border-radius:4px;
+        border:1px solid ${on?C.teal:C.line};background:${on?"#12262B":"var(--surface)"};
+        font-size:12px;color:${on?C.teal:C.muted}">${l}</button>`}).join("")}</div>
+    <div class="mt2" style="display:flex;gap:8px">
+      <input id="glu" class="field" inputmode="decimal" placeholder="5.4" style="flex:1">
+      <button class="mono" data-act="logglu" style="height:44px;padding:0 16px;background:var(--surfaceHi);
+        border:1px solid var(--line);border-radius:4px;font-size:11px;letter-spacing:.12em">ADD</button></div>
+    ${gluHist.length?`<div class="chart mt3" style="height:30px">${strip.map(ds=>{
+      const v=gluAvg(S.days[ds]);
+      const hh=v!==null?Math.max(3,Math.min(v,12)/12*28):0, c=v!==null?gluCol(v):C.line;
+      return `<div style="height:30px"><div style="position:absolute;bottom:0;width:100%;height:${hh}px;
+        background:${c};box-shadow:${hh?glow(c,6):"none"};border-radius:2px;opacity:.9"></div></div>`}).join("")}</div>
+      <div class="row mt2"><span class="mono" style="font-size:10px;color:var(--muted)">last 14 days · daily avg</span>
+        <span class="mono" style="font-size:10px;color:var(--muted)">7d avg ${gluMean(g7)} · fasting ${gluMean(g7f)}</span></div>`
+      :`<div class="mono mt2" style="font-size:11px;color:var(--muted)">Log as many readings a day as you take.</div>`}
+  </div>`);
+
   /* BP trend */
   const bpAll=Object.keys(S.days).filter(k=>S.days[k].bp).sort();
   if(bpAll.length>=2){
@@ -453,6 +490,7 @@ function render(){
   const swapsW=wk.filter(k=>(S.days[k]||{}).swap).length;
   const foodW=wk.filter(k=>(S.days[k]||{}).food).length;
   const loggedW=wk.filter(k=>(S.days[k]||{}).touched).length;
+  const gluW=[];wk.forEach(k=>((S.days[k]||{}).glu||[]).forEach(r=>gluW.push(r.v)));
   const arrow=(now,before,goodDown)=>{
     if(now===null||before===null||!before) return "";
     const diff=now-before; if(Math.abs(diff)<0.05) return `<span style="color:${C.muted}"> same</span>`;
@@ -478,7 +516,8 @@ function render(){
            ["Brushed",teethW+"/14",""],
            ["Ate early",foodW+"/7",""],
            ["Swaps done",swapsW+"/7",""],
-           ["Avg noise",nW===null?"—":nW.toFixed(1),nW===null?"":arrow(nW,nP,true)]]
+           ["Avg noise",nW===null?"—":nW.toFixed(1),nW===null?"":arrow(nW,nP,true)],
+           ["Avg blood sugar",gluW.length?(gluW.reduce((a,b)=>a+b,0)/gluW.length).toFixed(1)+" mmol/L":"—",""]]
           .map(r=>`<div class="row" style="padding:9px 0;border-top:1px solid var(--line)">
             <span style="font-size:14px;color:var(--muted)">${r[0]}</span>
             <span class="mono" style="font-size:15px">${r[1]}${r[2]}</span></div>`).join("")}
@@ -744,6 +783,16 @@ document.addEventListener("click",e=>{
   else if(a==="logbp"){const s=parseInt(document.getElementById("sys").value,10),
     di=parseInt(document.getElementById("dia").value,10);
     if(s&&di) patch({bp:[s,di]});}
+  else if(a==="glutag"){gluTag=b.dataset.k;render()}
+  else if(a==="logglu"){
+    const v=parseFloat(document.getElementById("glu").value.replace(",","."));
+    if(!(v>=1&&v<=35)) return;
+    const n=new Date();
+    const t=viewDate===today?String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0"):"";
+    const k=gluTag||((d.glu||[]).some(r=>r.k==="f")?"o":"f");
+    gluTag=null;
+    patch({glu:(d.glu||[]).concat([{v:Math.round(v*10)/10,k,t}])});}
+  else if(a==="rmglu"){const g=(d.glu||[]).slice();g.splice(parseInt(b.dataset.i,10),1);patch({glu:g});}
   else if(a==="claim"){S.claimed=(S.claimed||0)+1;save();render()}
   else if(a==="review"){showReview=!showReview;render()}
   else if(a==="roadmap"){showRoadmap=!showRoadmap;render()}
