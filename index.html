@@ -39,7 +39,7 @@ input{font:inherit;}
 .btn-ghost{border:1px solid var(--line);border-radius:4px;font-family:var(--mono);font-size:11px;
   letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding:10px 0;width:100%;}
 .link{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
-  color:var(--muted);text-decoration:underline;}
+  color:var(--muted);text-decoration:underlinewhite-space:nowrap;}
 .mt2{margin-top:8px}.mt3{margin-top:12px}.mt4{margin-top:16px}.mt6{margin-top:24px}.mt8{margin-top:32px}
 .pad{padding:14px 16px}
 .strip{display:flex;gap:4px}
@@ -58,7 +58,7 @@ input{font:inherit;}
 <script>
 /* ---------------- constants ---------------- */
 const KEY = "stint-data-v1";
-const VERSION = "3.0";
+const VERSION = "3.1";
 
 const C = {line:"#2C3340",purple:"#A17BFF",green:"#3FBF7F",amber:"#F5A524",red:"#E5484B",
            teal:"#3FB6C4",text:"#E8EAF0",muted:"#79839A",surface:"#1B202B"};
@@ -107,9 +107,195 @@ function save(){
     S.lastSave=Date.now();
     localStorage.setItem(KEY,JSON.stringify(S));
     storageOk=true;
+    if(typeof syncSoon==="function") syncSoon();
   }catch(e){storageOk=false;}
 }
 let S=load();
+
+/* ---------------- encrypted sync ----------------
+   The data is encrypted on this device (PBKDF2-SHA256 -> AES-GCM-256) and only the
+   ciphertext is stored, as one JSON file in a private GitHub repo the owner chooses.
+   Format: see SYNC-FORMAT.md. Nothing secret lives in this file. */
+const SYNC_KEY="stint-sync-v1", SYNC_BASE="stint-sync-base-v1", SYNC_PATH="stint.sync.json", KDF_ITER=600000;
+let syncCfg=null, syncKey=null, syncBusy=false, syncAgain=false, syncTimer=null,
+    syncMsg="", syncErr=false, showSync=false, syForm={};
+try{syncCfg=JSON.parse(localStorage.getItem(SYNC_KEY)||"null")}catch(e){syncCfg=null}
+const b64=u8=>{let s="";const a=new Uint8Array(u8);for(let i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const J=x=>JSON.stringify(x===undefined?null:x);
+async function deriveKey(pass,salt){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:KDF_ITER},
+    base,{name:"AES-GCM",length:256},true,["encrypt","decrypt"]);
+}
+async function getKey(){
+  if(syncKey) return syncKey;
+  syncKey=await crypto.subtle.importKey("raw",unb64(syncCfg.key),{name:"AES-GCM"},false,["encrypt","decrypt"]);
+  return syncKey;
+}
+async function seal(obj,key,salt){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(obj)));
+  return {format:"stint-sync",v:1,
+    kdf:{name:"PBKDF2",hash:"SHA-256",iterations:KDF_ITER,salt:salt},
+    cipher:{name:"AES-GCM",iv:b64(iv)},
+    updated:new Date().toISOString(),data:b64(ct)};
+}
+async function open_(env,key){
+  const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(env.cipher.iv)},key,unb64(env.data));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function gh(cfg,method,body){
+  return fetch("https://api.github.com/repos/"+cfg.repo+"/contents/"+SYNC_PATH+(method==="GET"?"?t="+Date.now():""),{
+    method,cache:"no-store",
+    headers:{"Authorization":"Bearer "+cfg.token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},
+    body:body?JSON.stringify(body):undefined});
+}
+async function pull(cfg){
+  const r=await gh(cfg,"GET");
+  if(r.status===404) return null;
+  if(r.status===401) throw new Error("GitHub refused the token. It may have expired.");
+  if(r.status===403) throw new Error("The token can't read that repo. Check it has Contents access to it.");
+  if(!r.ok) throw new Error("GitHub said "+r.status+".");
+  const j=await r.json();
+  return {sha:j.sha,env:JSON.parse(atob((j.content||"").replace(/\n/g,"")))};
+}
+async function push(cfg,env,sha){
+  const r=await gh(cfg,"PUT",{message:"sync",content:btoa(JSON.stringify(env)),sha:sha||undefined});
+  if(r.status===409||r.status===422) return false;   // someone else wrote first: pull and merge again
+  if(r.status===401) throw new Error("GitHub refused the token. It may have expired.");
+  if(r.status===403||r.status===404) throw new Error("The token can't write to that repo. It needs Contents: Read and write.");
+  if(!r.ok) throw new Error("GitHub said "+r.status+".");
+  return true;
+}
+
+/* three-way merge against the last synced copy, so nothing logged on either device is lost */
+function mergeArr(b,l,r){
+  const bk=new Set((b||[]).map(J)), lk=new Set((l||[]).map(J)), rk=new Set((r||[]).map(J));
+  const gone=k=>bk.has(k)&&(!lk.has(k)||!rk.has(k));   // deleted on one side since last sync
+  const out=[],seen=new Set();
+  (l||[]).concat(r||[]).forEach(x=>{const k=J(x);if(!seen.has(k)&&!gone(k)){seen.add(k);out.push(x)}});
+  return out;
+}
+function mergeDay(b,l,r){
+  if(!l) return r; if(!r) return l;
+  b=b||{};
+  if(J(l)===J(b)) return r;
+  if(J(r)===J(b)) return l;
+  const later=(l._m||0)>=(r._m||0)?l:r, out={};
+  new Set(Object.keys(l).concat(Object.keys(r))).forEach(f=>{
+    const bf=b[f],lf=l[f],rf=r[f];
+    if(Array.isArray(lf)||Array.isArray(rf)){out[f]=mergeArr(bf,lf,rf);return}
+    out[f]=J(lf)===J(bf)?rf:J(rf)===J(bf)?lf:later[f];
+  });
+  out.touched=!!(l.touched||r.touched);
+  out._m=Math.max(l._m||0,r._m||0);
+  if(out.bpR&&out.bpR.length){const m=i=>Math.round(out.bpR.reduce((t,x)=>t+x[i],0)/out.bpR.length);out.bp=[m(0),m(1)]}
+  Object.keys(out).forEach(f=>{if(out[f]===undefined)delete out[f]});
+  return out;
+}
+function merge3(b,l,r){
+  b=b||{days:{}};
+  const out={};
+  const lNewer=(l.lastSave||0)>=(r.lastSave||0);
+  new Set(Object.keys(l).concat(Object.keys(r))).forEach(k=>{
+    if(k==="days"||k==="lastSave") return;
+    const bk=b[k],lk=l[k],rk=r[k];
+    out[k]=J(lk)===J(bk)?rk:J(rk)===J(bk)?lk:(lNewer?lk:rk);
+    if(out[k]===undefined) delete out[k];
+  });
+  out.days={};
+  const bd=b.days||{}, ld=l.days||{}, rd=r.days||{};
+  new Set(Object.keys(ld).concat(Object.keys(rd))).forEach(ds=>{out.days[ds]=mergeDay(bd[ds],ld[ds],rd[ds])});
+  if(l.start&&r.start) out.start=l.start<r.start?l.start:r.start;   // earliest start wins
+  out.lastSave=Math.max(l.lastSave||0,r.lastSave||0);
+  return out;
+}
+const loadBase=()=>{try{return JSON.parse(localStorage.getItem(SYNC_BASE)||"null")}catch(e){return null}};
+
+async function syncNow(quiet){
+  if(!syncCfg||S.demo) return;
+  if(syncBusy){syncAgain=true;return}
+  syncBusy=true;
+  try{
+    const key=await getKey();
+    for(let tries=0;tries<3;tries++){
+      const rem=await pull(syncCfg);
+      const snap=JSON.parse(JSON.stringify(S));
+      let merged=snap, remote=null;
+      if(rem){
+        if(rem.env.kdf.salt!==syncCfg.salt) throw new Error("The synced file was made with a different passphrase. Turn sync off and on again on this device.");
+        try{remote=await open_(rem.env,key)}catch(e){throw new Error("Couldn't decrypt the synced data. Wrong passphrase?")}
+        merged=merge3(loadBase(),snap,remote);
+      }
+      if(!remote||J(merged)!==J(remote)){
+        const ok=await push(syncCfg,await seal(merged,key,syncCfg.salt),rem&&rem.sha);
+        if(!ok) continue;
+      }
+      // keep anything logged while we were talking to GitHub
+      S=J(S)!==J(snap)?merge3(snap,S,merged):merged;
+      try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(SYNC_BASE,JSON.stringify(merged))}catch(e){}
+      syncCfg.last=Date.now();localStorage.setItem(SYNC_KEY,JSON.stringify(syncCfg));
+      syncMsg="";syncErr=false;break;
+    }
+  }catch(e){
+    syncErr=true;syncMsg=e&&e.message?e.message:"Sync failed.";
+    if(String(syncMsg).indexOf("fetch")>=0) syncMsg="Offline. Your data is saved here and will sync later.";
+  }
+  syncBusy=false;
+  const ae=document.activeElement;
+  if(!(ae&&ae.tagName==="INPUT"&&ae.value)) render();
+  if(syncAgain){syncAgain=false;syncNow(true)}
+}
+function syncSoon(){ if(!syncCfg) return; clearTimeout(syncTimer); syncTimer=setTimeout(()=>syncNow(true),8000) }
+
+async function syncSetup(repo,token,pass){
+  repo=repo.trim().replace(/^https?:\/\/github\.com\//,"").replace(/\/+$/,""); token=token.trim();
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Repo should look like owner/name.");
+  if(!token) throw new Error("Paste the token.");
+  if(pass.length<12) throw new Error("Use a passphrase of at least 12 characters. A few words works well.");
+  const cfg={repo,token};
+  const rem=await pull(cfg);
+  const salt=rem?rem.env.kdf.salt:b64(crypto.getRandomValues(new Uint8Array(16)));
+  const key=await deriveKey(pass,unb64(salt));
+  if(rem){ try{await open_(rem.env,key)}catch(e){throw new Error("That passphrase doesn't open the data already in this repo.")} }
+  cfg.salt=salt; cfg.key=b64(await crypto.subtle.exportKey("raw",key));
+  syncCfg=cfg; syncKey=null; localStorage.setItem(SYNC_KEY,JSON.stringify(cfg));
+  localStorage.removeItem(SYNC_BASE);
+  await syncNow();
+}
+function syncOff(){
+  syncCfg=null;syncKey=null;localStorage.removeItem(SYNC_KEY);localStorage.removeItem(SYNC_BASE);
+  syncMsg="Sync is off on this device. Your data here is untouched.";syncErr=false;
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncNow(true)});
+window.addEventListener("online",()=>syncNow(true));
+
+function syncCard(){
+  const host=location.hostname.endsWith(".github.io")?location.hostname.split(".")[0]+"/stint-data":"";
+  if(!syncCfg) return `<div class="card pad mt2">
+    <div class="eyebrow">Sync between devices</div>
+    <div style="font-size:13px;color:var(--muted);margin-top:6px;line-height:1.5">
+      Encrypted on this device with your passphrase. GitHub only ever sees scrambled data.
+      Lose the passphrase and the synced copy can't be opened, but this device keeps its data.</div>
+    <div class="mt3"><div class="eyebrow" style="font-size:9px">Private repo</div>
+      <input id="syRepo" class="field" style="text-align:left;padding:0 10px;font-size:14px;margin-top:4px" value="${(syForm.repo||host).replace(/"/g,"")}" placeholder="owner/stint-data" autocapitalize="off" autocorrect="off"></div>
+    <div class="mt3"><div class="eyebrow" style="font-size:9px">Token</div>
+      <input id="syTok" class="field" type="password" style="text-align:left;padding:0 10px;font-size:14px;margin-top:4px" placeholder="github_pat_..." autocomplete="off" value="${(syForm.tok||"").replace(/"/g,"")}"></div>
+    <div class="mt3"><div class="eyebrow" style="font-size:9px">Passphrase (same on every device)</div>
+      <input id="syPass" class="field" type="password" style="text-align:left;padding:0 10px;font-size:14px;margin-top:4px" autocomplete="new-password" value="${(syForm.pass||"").replace(/"/g,"&quot;")}"></div>
+    <button class="btn-primary mt3" data-act="syncon">${syncBusy?"Working…":"Turn on sync"}</button>
+    ${syncMsg?`<div class="mt3" style="font-size:13px;color:${syncErr?C.amber:C.muted};line-height:1.5">${syncMsg}</div>`:""}
+  </div>`;
+  return `<div class="card pad mt2">
+    <div class="row" style="align-items:baseline"><span class="eyebrow">Sync</span>
+      <span class="mono" style="font-size:10px;color:var(--muted)">${syncCfg.repo}</span></div>
+    <div class="mt2" style="font-size:13px;color:${syncErr?C.amber:C.muted};line-height:1.5">
+      ${syncBusy?"Syncing…":syncMsg||(syncCfg.last?"Last synced "+new Date(syncCfg.last).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):"Not synced yet")}</div>
+    <div class="row mt3"><button class="link" data-act="syncnow">Sync now</button>
+      <button class="link" data-act="syncoff">Turn off on this device</button></div>
+  </div>`;
+}
 
 /* ---------------- session state ---------------- */
 let picked=null, rerolls=0, editSwaps=false, editTaper=false, editLabels=false,
@@ -169,12 +355,12 @@ function importHash(){
     if(okD(d)&&x>30&&x<300){p.baseDate=d;p.baseKg=x;n++}}
   if(n) S.plan=p;
   (q.get("wt")||"").split(",").filter(Boolean).forEach(s=>{const[d,v]=s.split(":");const x=parseFloat(v);
-    if(okD(d)&&x>30&&x<300){S.days[d]=Object.assign({},S.days[d],{wt:x});n++}});
+    if(okD(d)&&x>30&&x<300){S.days[d]=Object.assign({},S.days[d],{wt:x,_m:Date.now()});n++}});
   (q.get("glu")||"").split(",").filter(Boolean).forEach(s=>{const[d,k,v,t]=s.split(":");const x=parseFloat(v);
     if(!okD(d)||!(x>=1&&x<=35)||!GLU_T[k]) return;
     const cur=(S.days[d]||{}).glu||[];
     if(cur.some(r=>r.k===k&&r.v===x)) return;
-    S.days[d]=Object.assign({},S.days[d],{touched:true,glu:cur.concat([{v:x,k,t:t?t.replace(".",":"):""}])});n++});
+    S.days[d]=Object.assign({},S.days[d],{touched:true,_m:Date.now(),glu:cur.concat([{v:x,k,t:t?t.replace(".",":"):""}])});n++});
   if(n){save(); importMsg=n+" item"+(n===1?"":"s")+" added from the link."}
   try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
 }
@@ -199,7 +385,7 @@ function sectorColor(ds){
   return g>=7?C.purple:g>=5?C.green:g>=3?C.amber:C.red;
 }
 function patch(f){
-  S.days[viewDate]=Object.assign({},day(),f,{touched:true});
+  S.days[viewDate]=Object.assign({},day(),f,{touched:true,_m:Date.now()});
   save(); render();
 }
 
@@ -949,13 +1135,15 @@ function render(){
 
   /* footer */
   h.push(`<div class="row mt6">
-    <span style="display:flex;gap:14px">
+    <span style="display:flex;gap:6px 14px;flex-wrap:wrap">
       <button class="link" data-act="backup">Back up</button>
+      <button class="link" data-act="sync" style="color:${syncCfg?(syncErr?C.amber:C.green):C.muted}">Sync</button>
       <button class="link" data-act="restore">Restore</button>
       <button class="link" data-act="export">Export data</button>
       ${backupMsg?`<span class="mono" style="font-size:10px;color:var(--muted)">${backupMsg}</span>`:""}</span>
     <span class="mono" style="font-size:11px;color:${storageOk?C.green:C.red}">
       ${!storageOk?"NOT SAVING":S.lastSave?"saved "+new Date(S.lastSave).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"nothing saved yet"}</span></div>`);
+  if(showSync) h.push(syncCard());
   if(showRestore) h.push(`<div class="card pad mt2">
     <div class="eyebrow">Restore from a backup</div>
     <div style="font-size:13px;color:var(--muted);margin-top:6px;line-height:1.5">
@@ -1123,6 +1311,17 @@ document.addEventListener("click",e=>{
     if(pendingRestore){S=pendingRestore;pendingRestore=null;showRestore=false;
       restoreMsg="";save();render();}}
   else if(a==="backup"){ doBackup(); }
+  else if(a==="sync"){showSync=!showSync;render()}
+  else if(a==="syncnow"){syncNow()}
+  else if(a==="syncoff"){syncOff();render()}
+  else if(a==="syncon"){
+    if(syncBusy) return;
+    const repo=document.getElementById("syRepo").value, tok=document.getElementById("syTok").value,
+          pass=document.getElementById("syPass").value;
+    syForm={repo,tok,pass};
+    syncBusy=true;syncMsg="Setting up. This takes a few seconds.";syncErr=false;render();syncBusy=false;
+    syncSetup(repo,tok,pass).then(()=>{syForm={};if(!syncErr)syncMsg="";render()})
+      .catch(e=>{syncErr=true;syncMsg=e.message||"Setup failed.";syncCfg=null;localStorage.removeItem(SYNC_KEY);render()});}
   else if(a==="sample"){
     const seed=[10,10,9,10,9,9,8,9,8,null,8,7,9,7],days={};
     for(let i=0;i<14;i++){if(seed[i]===null)continue;
@@ -1156,6 +1355,7 @@ document.addEventListener("input",e=>{
 
 window.addEventListener("hashchange",()=>{importHash();render()});
 render();
+syncNow(true);
 </script>
 </body>
 </html>
