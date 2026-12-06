@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12151C">
+<meta name="robots" content="noindex">
+<title>Stint dashboard</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#12151C; --surface:#1B202B; --surfaceHi:#232936; --line:#2C3340; --grid:#262C38;
+  --text:#E8EAF0; --muted:#79839A; --purple:#A17BFF;
+  /* series (validated dark categorical, all-pairs) */
+  --s1:#338ced; --s2:#e76624; --s3:#00a888;
+  /* status (reserved; always shown with a label) */
+  --good:#0aac23; --warn:#fbb315; --serious:#f18a59; --crit:#dc3c3d;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none}
+#app{max-width:1320px;margin:0 auto;padding:24px 28px 60px}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px 20px;position:relative}
+.grid{display:grid;gap:16px}
+.g12{grid-template-columns:repeat(12,1fr)}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}
+.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media (max-width:1000px){.c3,.c4,.c5,.c6,.c7,.c8{grid-column:span 12}}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.btn{border:1px solid var(--line);border-radius:4px;padding:8px 14px;font-family:var(--mono);font-size:11px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--muted);background:var(--surface)}
+.btn:hover{color:var(--text);border-color:var(--muted)}
+.btn.on{color:var(--text);border-color:var(--purple);background:#1D1630}
+.btn-primary{background:var(--purple);color:#12101C;border-radius:4px;padding:12px 18px;font-family:var(--mono);
+  font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+.field{height:40px;background:var(--surfaceHi);border:1px solid var(--line);border-radius:4px;padding:0 10px;width:100%;font-size:14px}
+.muted{color:var(--muted)}
+.tile .v{font-family:var(--mono);font-size:34px;font-weight:600;line-height:1.1;margin-top:8px}
+.tile .sub{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:6px}
+.badge{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;letter-spacing:.06em;
+  padding:3px 8px;border-radius:3px;border:1px solid}
+.chart{position:relative}
+.chart svg{display:block;width:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:#0E1117;border:1px solid var(--line);border-radius:4px;
+  padding:8px 10px;font-size:12px;min-width:140px;z-index:5;display:none;box-shadow:0 6px 20px #0008}
+.tip .d{font-family:var(--mono);color:var(--muted);font-size:11px;margin-bottom:4px}
+.tip .r{display:flex;align-items:center;gap:8px;margin-top:3px}
+.tip .k{width:12px;height:2px;border-radius:1px;flex:none}
+.tip .val{font-family:var(--mono);font-weight:600}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:14px;height:2px;border-radius:1px}
+.legend i.dot{width:8px;height:8px;border-radius:50%}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t td,table.t th{padding:8px 6px;border-top:1px solid var(--line);text-align:right;font-family:var(--mono)}
+table.t th{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:400;border-top:none}
+table.t td:first-child,table.t th:first-child{text-align:left}
+.rec{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.rec:first-child{border-top:none;padding-top:4px}
+.rec .n{font-family:var(--mono);font-size:12px;color:var(--purple);min-width:22px;padding-top:2px}
+.rec .t1{font-size:16px;font-weight:600}
+.rec .why{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.5}
+.rec .step{font-size:14px;margin-top:6px;line-height:1.5}
+.win{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
+.win:first-child{border-top:none}
+.hm{display:grid;gap:2px;align-items:center}
+.hm .lab{font-size:12px;color:var(--muted);padding-right:10px;white-space:nowrap}
+.hm .cell{height:22px;border-radius:2px;background:var(--grid)}
+.hm .cell:hover{outline:1px solid var(--text)}
+.hm .pct{font-family:var(--mono);font-size:12px;text-align:right;padding-left:10px}
+a{color:var(--purple)}
+@media print{
+  body{background:#fff;color:#000}.card{border-color:#ccc;background:#fff;break-inside:avoid}
+  .noprint{display:none!important}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="tip" id="tip"></div>
+<script src="sync-core.js"></script>
+<script>
+/* Stint dashboard. Reads the encrypted sync file, decrypts it in this browser, and shows the 45-day plan.
+   No data, keys or tokens are stored in this file. */
+const SYNC_KEY="stint-sync-v1", LOCAL_KEY="stint-data-v1", DASH_BASE="stint-dash-base-v1";
+const T={fast:[6,8], after:[6,10], bp:[130,80]};
+const COL={s1:"#338ced",s2:"#e76624",s3:"#00a888",good:"#0aac23",warn:"#fbb315",serious:"#f18a59",crit:"#dc3c3d",
+  text:"#E8EAF0",muted:"#79839A",line:"#2C3340",grid:"#262C38",purple:"#A17BFF",surface:"#1B202B"};
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const iso=d=>{const x=new Date(d);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
+const pd=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const addDays=(s,n)=>{const x=pd(s);x.setDate(x.getDate()+n);return iso(x)};
+const between=(a,b)=>Math.round((pd(b)-pd(a))/86400000);
+const short=s=>{const x=pd(s);return x.getDate()+" "+MON[x.getMonth()]};
+const pretty=s=>{const x=pd(s);return DOW[x.getDay()]+" "+x.getDate()+" "+MON[x.getMonth()]};
+const today=(()=>{const n=new Date();if(n.getHours()<4)n.setDate(n.getDate()-1);return iso(n)})();
+const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+const f1=v=>v===null||v===undefined||isNaN(v)?"—":v.toFixed(1);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let D=null, cfg=null, key=null, sha=null, remoteCopy=null, source="", status="", statusErr=false, busy=false;
+let range="plan", showAllRecs=false, labOpen=false, pendingLab=null;
+try{cfg=JSON.parse(localStorage.getItem(SYNC_KEY)||"null")}catch(e){}
+
+
+/* ---------- loading ---------- */
+async function unlockWith(c,k){
+  const rem=await pull(c);
+  if(!rem) throw new Error("No synced data in "+c.repo+" yet. Open Stint on your phone and tap Sync now.");
+  let obj; try{obj=await open_(rem.env,k)}catch(e){throw new Error("Couldn't decrypt. Wrong passphrase?")}
+  sha=rem.sha; remoteCopy=obj; D=JSON.parse(JSON.stringify(obj));
+  source="Synced "+new Date(rem.env.updated).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});
+}
+async function load(){
+  busy=true; statusErr=false; if(!D){status="Loading…";render()}
+  try{
+    if(cfg&&cfg.key){
+      key=key||await crypto.subtle.importKey("raw",unb64(cfg.key),{name:"AES-GCM"},false,["encrypt","decrypt"]);
+      await unlockWith(cfg,key);
+    } else {
+      const loc=JSON.parse(localStorage.getItem(LOCAL_KEY)||"null");
+      if(loc&&loc.days){D=loc;source="This browser's Stint data (not synced)";}
+    }
+    status="";
+    if(D&&pendingLab){await saveLab(pendingLab);pendingLab=null;}
+  }catch(e){status=e.message||"Couldn't load.";statusErr=true}
+  busy=false; render();
+}
+async function unlock(repo,token,pass,remember){
+  repo=repo.trim().replace(/^https?:\/\/github\.com\//,"").replace(/\/+$/,"");
+  const c={repo,token:token.trim()};
+  const rem=await pull(c);
+  if(!rem) throw new Error("No synced data in that repo yet.");
+  const k=await deriveKey(pass,unb64(rem.env.kdf.salt));
+  try{await open_(rem.env,k)}catch(e){throw new Error("That passphrase doesn't open the data.")}
+  c.salt=rem.env.kdf.salt; c.key=b64(await crypto.subtle.exportKey("raw",k));
+  cfg=c; key=null;
+  if(remember) localStorage.setItem(SYNC_KEY,JSON.stringify(c));
+  await load();
+}
+function lock(){ D=null;key=null;remoteCopy=null;
+  if(confirm("Forget the sync key on this browser too? (Stint on this browser stops syncing until you set it up again.)")){
+    localStorage.removeItem(SYNC_KEY);cfg=null;}
+  render(); }
+
+/* bloods are stored inside the encrypted data (D.labs) and pushed back to the sync file */
+async function saveLab(lab){
+  D.labs=(D.labs||[]).filter(x=>x.date!==lab.date).concat([lab]).sort((a,b)=>a.date<b.date?-1:1);
+  D.lastSave=Date.now();
+  if(!cfg||!cfg.key){ localStorage.setItem(LOCAL_KEY,JSON.stringify(D)); status="Saved to this browser."; return; }
+  for(let i=0;i<3;i++){
+    const rem=await pull(cfg); let base=remoteCopy, merged=D;
+    if(rem){const r=await open_(rem.env,key); merged=merge3(base,D,r);}
+    const ok=await push(cfg,await seal(merged,key,cfg.salt),rem&&rem.sha);
+    if(ok){D=merged;remoteCopy=JSON.parse(JSON.stringify(merged));status="Bloods saved and synced (encrypted).";return;}
+  }
+  throw new Error("Couldn't save. Try again.");
+}
+
+/* ---------- derived data ---------- */
+const LAB_FIELDS=[["hba1c","HbA1c","%",7,"under 7%"],["fg","Fasting glucose (lab)","mmol/L",7,"4 to 7"],
+  ["ldl","LDL cholesterol","mmol/L",2.5,"under 2.5"],["tc","Total cholesterol","mmol/L",5.5,"under 5.5"],
+  ["tg","Triglycerides","mmol/L",2,"under 2"],["ggt","GGT (liver)","U/L",50,"under 50"],["alt","ALT (liver)","U/L",40,"under 40"],
+  ["ferritin","Ferritin","ug/L",300,"under 300"],["egfr","eGFR","",90,"over 90"]];
+/* ---------- link import for bloods: #lab=YYYY-MM-DD,hba1c:7.5,fg:8.0,ldl:3.0 ---------- */
+(function(){
+  const h=location.hash.slice(1); if(!h.startsWith("lab=")) return;
+  const parts=decodeURIComponent(h.slice(4)).split(","); const date=parts.shift();
+  if(!/^\d{4}-\d\d-\d\d$/.test(date)) return;
+  const lab={date};
+  parts.forEach(p=>{const[k,v]=p.split(":");const x=parseFloat(v);if(LAB_FIELDS.some(f=>f[0]===k)&&!isNaN(x))lab[k]=x});
+  pendingLab=lab;
+  try{history.replaceState(null,"",location.pathname)}catch(e){}
+})();
+
+const days=()=>D.days||{};
+const plan=()=>D.plan||{};
+function planInfo(){
+  const p=plan(); if(!p.retest) return null;
+  const st=p.start||today, total=Math.max(between(st,p.retest),1), dayIn=between(st,today)+1;
+  return {st,retest:p.retest,total,dayIn,left:between(today,p.retest),week:Math.min(Math.max(Math.ceil(dayIn/7),1),Math.ceil(total/7)),weeks:Math.ceil(total/7)};
+}
+const gl=(ds,ks)=>((days()[ds]||{}).glu||[]).filter(r=>ks.includes(r.k)).map(r=>r.v);
+function win(endDs,n){const a=[];for(let i=n-1;i>=0;i--)a.push(addDays(endDs,-i));return a}
+const collect=(ds,ks)=>{const a=[];ds.forEach(k=>a.push(...gl(k,ks)));return a};
+function bpAvg(ds){const s=[],d=[];ds.forEach(k=>{const x=days()[k];if(x&&x.bp){s.push(x.bp[0]);d.push(x.bp[1])}});
+  return s.length?{s:Math.round(mean(s)),d:Math.round(mean(d)),n:s.length}:null}
+function weights(){
+  const p=plan(), a=[];
+  if(p.baseKg&&p.baseDate) a.push({d:p.baseDate,v:p.baseKg});
+  Object.keys(days()).forEach(k=>{const w=days()[k].wt;if(typeof w==="number"&&k!==p.baseDate)a.push({d:k,v:w})});
+  return a.sort((x,y)=>x.d<y.d?-1:1);
+}
+const medsOk=x=>x?((x.medsAM??x.meds)?1:0)+((x.medsPM??x.meds)?1:0):0;
+function domain(){
+  const P=planInfo();
+  if(range==="plan"&&P) return [P.st,between(today,P.retest)>0?P.retest:today];
+  if(range==="14") return [addDays(today,-13),today];
+  if(range==="30") return [addDays(today,-29),today];
+  const ks=Object.keys(days()).sort(); const w=weights();
+  const first=[ks[0],w[0]&&w[0].d].filter(Boolean).sort()[0]||addDays(today,-13);
+  return [first,today];
+}
+function daysIn(a,b){const out=[];const n=between(a,b);for(let i=0;i<=n;i++)out.push(addDays(a,i));return out}
+// least-squares kg/day over weights from the plan window (plus 4 weeks before it)
+function wtTrend(){
+  const P=planInfo(); const from=P?addDays(P.st,-28):addDays(today,-42);
+  const pts=weights().filter(p=>p.d>=from); if(pts.length<2) return null;
+  const xs=pts.map(p=>between(from,p.d)), ys=pts.map(p=>p.v);
+  if(Math.max(...xs)-Math.min(...xs)<7) return null;
+  const mx=mean(xs),my=mean(ys); let num=0,den=0; xs.forEach((x,i)=>{num+=(x-mx)*(ys[i]-my);den+=(x-mx)**2});
+  const slope=num/den; return {slope, at:ds=>my+slope*(between(from,ds)-mx)};
+}
+
+/* ---------- status helpers ---------- */
+function stat(v,lo,hi,warnHi){ // status object with a label: never colour alone
+  if(v===null) return {c:COL.muted,l:"No data",i:"·"};
+  if(v<4) return {c:COL.crit,l:"Low",i:"!"};
+  if(v<=hi) return {c:COL.good,l:"In target",i:"✓"};
+  if(v<=warnHi) return {c:COL.warn,l:"Close",i:"~"};
+  return {c:COL.serious,l:"Above target",i:"↑"};
+}
+const badge=s=>`<span class="badge" style="color:${s.c};border-color:${s.c}66">${s.i} ${s.l}</span>`;
+const delta=(now,then,goodDown,unit)=>{if(now===null||then===null)return "";const d=now-then;
+  if(Math.abs(d)<0.05)return `<span class="muted">same</span>`;
+  const good=goodDown?d<0:d>0;return `<span style="color:${good?COL.good:COL.serious}">${d<0?"↓":"↑"} ${Math.abs(d).toFixed(1)}${unit||""}</span>`};
+
+/* ---------- recommendations: rule-based, from the plan and targets ---------- */
+function recommendations(){
+  const R=[], P=planInfo(), dd=days();
+  const w7=win(today,7), wp=win(addDays(today,-7),7);
+  const f7=mean(collect(w7,["f"])), fp=mean(collect(wp,["f"]));
+  const a7=collect(w7,["a"]);
+  const wk1=P?daysIn(P.st,addDays(P.st,6)).filter(k=>k<=today):[];
+  const fW1=mean(collect(wk1,["f"]));
+  const add=(pri,title,why,step)=>R.push({pri,title,why,step});
+
+  // safety rules from the plan
+  const hiF=[0,1,2].every(i=>{const f=gl(addDays(today,-i),["f"]);return f.length&&Math.max(...f)>15});
+  if(hiF) add(0,"Call the GP today or tomorrow","Fasting glucose has been over 15 three mornings running.","That's the plan's trigger for a call. Take your Stint numbers with you.");
+  const lows=collect(win(today,3),["f","b","a","o"]).filter(v=>v<4);
+  if(lows.length) add(0,"You've had a reading under 4","A low reading in the last 3 days ("+lows.map(f1).join(", ")+").","If it's under 4: eat something sugary, recheck in 15 minutes. Mention it to the GP, since your meds may need a look.");
+  const bk=Object.keys(dd).filter(k=>dd[k].bp&&between(k,today)<=7).sort();
+  if(bk.slice(-2).length===2&&bk.slice(-2).every(k=>dd[k].bp[0]>=160||dd[k].bp[1]>=100))
+    add(0,"Call the GP about BP","Your last two BP readings were 160/100 or higher.","The plan says call within a day or so. Go to ED instead if you have a headache, chest pain or vision changes.");
+
+  // logging gaps
+  const lastF=Object.keys(dd).filter(k=>gl(k,["f"]).length).sort().pop();
+  if(!lastF||between(lastF,today)>=2) add(1,"Get a fasting reading tomorrow morning",
+    lastF?"Last fasting reading was "+pretty(lastF)+".":"No fasting readings yet.",
+    "Leave the meter beside your morning meds so it happens before breakfast without thinking.");
+
+  // meds
+  const md=w7.reduce((s,k)=>s+medsOk(dd[k]),0), loggedDays=w7.filter(k=>dd[k]&&dd[k].touched).length;
+  if(loggedDays>=3&&md<13) add(2,"Make the meds automatic",md+" of 14 doses ticked this week.",
+    "Tie the morning dose to breakfast and the night dose to brushing your teeth. A missed tick might just be a missed tap, but the meds are rule 2 of the plan.");
+  const inj=Object.keys(dd).filter(k=>dd[k].wegovy).sort().pop();
+  if(inj&&between(inj,today)>7) add(1,"Weekly injection is overdue","Last logged "+pretty(inj)+", "+between(inj,today)+" days ago.","Take it today if you haven't, then tick it in Stint. If you've missed more than 5 days, check with the GP or pharmacist how to restart.");
+
+  // alcohol
+  const drinkDays=w7.filter(k=>dd[k]&&typeof dd[k].drinks==="number"&&dd[k].drinks>0);
+  if(drinkDays.length){
+    const ef=effect(k=>dd[k]&&typeof dd[k].drinks==="number"?(dd[k].drinks>0):null);
+    add(1,"Alcohol-free days move every number",
+      drinkDays.length+" drinking day"+(drinkDays.length>1?"s":"")+" this week."+(ef&&ef.diff>0.3?" Your fasting reading averaged "+ef.diff.toFixed(1)+" higher the morning after a drinking day.":""),
+      "Rule 1 of the plan: none in the house. Have a zero-alcohol option ready for the moment you'd normally reach for one.");
+  }
+
+  // walk
+  const walks=w7.filter(k=>dd[k]&&dd[k].walk).length;
+  if(walks<5){
+    const ef=effect(k=>dd[k]&&dd[k].touched?!!dd[k].walk:null);
+    add(2,"Walk straight after dinner",walks+" of 7 evenings this week."+(ef&&ef.diff<0?" The morning after a walk, your fasting reading averages "+Math.abs(ef.diff).toFixed(1)+" lower.":""),
+      "10 to 15 minutes, leaving straight from the table. On a hot night, pace inside during a show instead.");
+  }
+
+  // glucose trend
+  if(f7!==null){
+    if(f7<=T.fast[1]) add(5,"Fasting is in target. Keep doing exactly this","7-day fasting average "+f1(f7)+".","Don't change what's working. Stick with the rotation and the walk.");
+    else if(fp!==null&&f7<fp-0.2) add(4,"Fasting is coming down","7-day average "+f1(f7)+", down "+f1(fp-f7)+" from the week before.","Same again this week. It usually comes down in steps, not in a straight line.");
+    else if(fp!==null&&f7>fp+0.5) add(2,"Fasting went up this week","7-day average "+f1(f7)+", up "+f1(f7-fp)+" on the week before.",
+      "Check the usual suspects: missed meds, alcohol, a late carb-heavy dinner, poor sleep or being unwell. Look at the heatmap for which days stand out.");
+  }
+  if(a7.length<3) add(3,"Take one 2-hour reading after dinner each day",a7.length+" after-meal reading"+(a7.length===1?"":"s")+" this week.","That shows which meals spike you, which the fasting numbers can't.");
+  else {
+    const hi=[];w7.forEach(k=>((dd[k]||{}).glu||[]).forEach(r=>{if(r.k==="a"&&r.v>T.after[1])hi.push({k,v:r.v,t:r.t})}));
+    if(hi.length){hi.sort((x,y)=>y.v-x.v);const h=hi[0];
+      add(3,"Find the meal behind your highest spike",hi.length+" after-meal reading"+(hi.length>1?"s":"")+" over 10 this week. Highest: "+f1(h.v)+" on "+pretty(h.k)+(h.t?" at "+h.t:"")+".",
+      "What was that meal? Next time, halve the carb portion (rice, bread, pasta, potato) and add veg or protein. Then check 2 hours after.");}
+  }
+
+  // BP
+  const bpW=bpAvg(w7);
+  if(!bpW||bpW.n<2) add(3,"Measure BP twice this week",bpW?"1 reading this week.":"No readings this week.","Sit for 5 minutes first, then take two readings a minute apart. Stint averages them.");
+  else if(P&&P.dayIn>14){const b1=bpAvg(wk1);
+    if(bpW.s>=135||bpW.d>=85){
+      add(3,"Write your home BP down for the GP","7-day average "+bpW.s+"/"+bpW.d+(b1?" (week 1: "+b1.s+"/"+b1.d+")":"")+". The target is under 130/80.",
+        "Ask whether your BP medication needs a review. Don't change it yourself. Less alcohol and less salt help too.");
+    }}
+
+  // weight
+  const tr=wtTrend(), wl=weights();
+  if(tr&&tr.slope>0.02) add(4,"Weight has crept up lately","Trend is +"+(tr.slope*7).toFixed(1)+" kg a week.","Usually alcohol or snacking. Go back to the rotation and the walk, with no extra restriction.");
+  const satNoWt=dd[today]&&new Date().getDay()===6&&typeof dd[today].wt!=="number";
+  if(satNoWt) add(2,"It's weigh-in day","Saturday, before breakfast.","Same scale, same time. It's a data point, not a grade.");
+
+  // calendar
+  if(P){
+    if(today>=addDays(P.retest,-7)&&today<P.retest) add(1,"Retest week: get ready",P.left+" day"+(P.left===1?"":"s")+" to "+pretty(P.retest)+".",
+      "Print this dashboard for the GP (button at the bottom). Write down your questions, and check the pathology form for fasting instructions before the bloods.");
+    const m=pd(today).getMonth(),d=pd(today).getDate();
+    if(m===11&&d>=18&&d<=24) add(2,"Christmas plan","Christmas is in "+(25-d)+" days.","Decide now what you'll drink instead, and what you'll say when you're offered a drink. Keep the meal rotation all week.");
+    if((m===11&&d>=25)||(m===0&&d<=2)) add(1,"Holiday rule: no alcohol","Meds and the walk still happen.","Enjoy the meals, then go straight back to the rotation the next day.");
+  }
+  if(!(D.labs||[]).length) add(4,"Add your baseline bloods","Without a baseline the retest can't be compared.","Use the Bloods panel below. They're stored encrypted with your sync data.");
+  if(!R.length) add(5,"All on track","Nothing needs changing this week.","Keep logging. Consistency is what the retest will reflect.");
+  return R.sort((a,b)=>a.pri-b.pri);
+}
+// next-morning fasting effect of a yes/no habit: diff = mean(after yes) - mean(after no)
+function effect(fn){
+  const yes=[],no=[];Object.keys(days()).forEach(k=>{const v=fn(k);if(v===null||v===undefined)return;
+    const f=gl(addDays(k,1),["f"]);if(!f.length)return;(v?yes:no).push(mean(f))});
+  if(yes.length<2||no.length<2) return null;
+  return {diff:mean(yes)-mean(no),yes:mean(yes),no:mean(no),ny:yes.length,nn:no.length};
+}
+
+/* ---------- wins (motivation) ---------- */
+function wins(){
+  const W=[], P=planInfo(), dd=days(), wl=weights(), g=plan().goalKg;
+  if(wl.length>=2){const lost=wl[0].v-wl[wl.length-1].v;
+    if(lost>0) W.push("You're "+lost.toFixed(1)+" kg down since "+short(wl[0].d)+(g?", "+Math.round(lost/(wl[0].v-g)*100)+"% of the way to "+g+" kg":"")+".");}
+  if(P){
+    const pd_=daysIn(P.st,today).filter(k=>k>=P.st);
+    const af=pd_.filter(k=>dd[k]&&dd[k].drinks===0).length; if(af) W.push(af+" alcohol-free day"+(af>1?"s":"")+" logged since the plan started.");
+    const wk=pd_.filter(k=>dd[k]&&dd[k].walk).length; if(wk) W.push(wk+" walk"+(wk>1?"s":"")+" after dinner so far.");
+    const logged=pd_.filter(k=>dd[k]&&dd[k].touched).length; if(logged>=3) W.push("You've logged "+logged+" of "+pd_.length+" plan days. That's how the GP will see the trend.");
+    const f1st=mean(collect(daysIn(P.st,addDays(P.st,6)),["f"])), fNow=mean(collect(win(today,7),["f"]));
+    if(P.dayIn>7&&f1st!==null&&fNow!==null&&fNow<f1st) W.push("Fasting average is down "+(f1st-fNow).toFixed(1)+" since week 1 ("+f1(f1st)+" → "+f1(fNow)+").");
+  }
+  const lab=(D.labs||[])[0], f14=mean(collect(win(today,14),["f"]));
+  if(lab&&lab.fg&&f14!==null&&f14<lab.fg) W.push("Your recent fasting average ("+f1(f14)+") is below the lab reading of "+lab.fg+" on "+short(lab.date)+".");
+  return W;
+}
+function headline(){
+  const P=planInfo(); if(!P) return "Set up the plan in Stint to see your countdown.";
+  if(P.left<0) return "The plan is done. Whatever the numbers say, you showed up for "+P.total+" days.";
+  if(P.left===0) return "Retest day. You did the work. Go get the numbers.";
+  const pct=Math.round(Math.min(Math.max(P.dayIn/P.total,0),1)*100);
+  if(pct<15) return "Early days. The first week is about building the routine and getting a baseline.";
+  if(pct<50) return "Building momentum. Every logged day makes the trend clearer.";
+  if(pct<85) return "Past halfway. Hold the routine; consistency beats intensity.";
+  return "Final stretch. Hold steady, nothing new now.";
+}
+const FOCUS=["Set up and get a baseline. BP every day this week.",
+ "Lock in the walk straight after dinner. Pick your zero-alcohol Christmas drink now.",
+ "Christmas week. One rule: no alcohol. Meds and the walk still happen.",
+ "New Year week. Same rule: no alcohol. Back to the meal rotation the day after.",
+ "Back to routine. Look at your numbers so far.",
+ "Hold steady. Nothing new, just keep it going.",
+ "Final stretch. Note your averages and questions for the GP."];
+
+/* ---------- charts (pixel-space SVG, crosshair + tooltip) ---------- */
+const charts={};
+function lineChart(id,opt){ charts[id]=opt; return `<div class="chart" id="${id}"></div>`; }
+function drawCharts(){ Object.keys(charts).forEach(id=>{const el=document.getElementById(id);if(el)drawOne(el,charts[id])}); }
+function drawOne(el,o){
+  const W=el.clientWidth||600, H=o.h||260, m={l:40,r:14,t:10,b:24};
+  const iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const [x0,x1]=o.x; const span=Math.max(between(x0,x1),1);
+  const X=ds=>m.l+between(x0,ds)/span*iw, Y=v=>m.t+ih-(Math.min(Math.max(v,o.y[0]),o.y[1])-o.y[0])/(o.y[1]-o.y[0])*ih;
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}">`;
+  (o.bands||[]).forEach(b=>s+=`<rect x="${m.l}" y="${Y(b[1])}" width="${iw}" height="${Y(b[0])-Y(b[1])}" fill="${b[2]}" opacity="${b[3]||.10}"/>`);
+  o.ticks.forEach(t=>s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="${COL.grid}"/>
+    <text x="${m.l-8}" y="${Y(t)+4}" fill="${COL.muted}" font-size="11" text-anchor="end" font-family="ui-monospace,monospace">${t}</text>`);
+  (o.refs||[]).forEach(r=>s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(r.v)}" y2="${Y(r.v)}" stroke="${r.c}" stroke-dasharray="4 4" opacity=".75"/>
+    <text x="${W-m.r}" y="${Y(r.v)-5}" fill="${r.c}" font-size="11" text-anchor="end">${esc(r.l)}</text>`);
+  // x labels: ~6 dates
+  const step=Math.max(1,Math.ceil(span/6));
+  for(let i=0;i<=span;i+=step){const ds=addDays(x0,i);
+    s+=`<text x="${X(ds)}" y="${H-6}" fill="${COL.muted}" font-size="11" text-anchor="middle" font-family="ui-monospace,monospace">${short(ds)}</text>`}
+  if(today>=x0&&today<x1) s+=`<line x1="${X(today)}" x2="${X(today)}" y1="${m.t}" y2="${m.t+ih}" stroke="${COL.muted}" stroke-dasharray="2 3" opacity=".6"/>
+    <text x="${X(today)+4}" y="${m.t+10}" fill="${COL.muted}" font-size="10">today</text>`;
+  if(o.endLabel) s+=`<text x="${W-m.r}" y="${m.t+10}" fill="${COL.purple}" font-size="10" text-anchor="end">${esc(o.endLabel)}</text>`;
+  o.series.forEach(se=>{
+    const pts=se.pts.filter(p=>p.d>=x0&&p.d<=x1);
+    if(se.line&&pts.length>1) s+=`<path d="${pts.map((p,i)=>(i?"L":"M")+X(p.d).toFixed(1)+" "+Y(p.v).toFixed(1)).join(" ")}" fill="none" stroke="${se.c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" ${se.dash?'stroke-dasharray="6 5"':""} opacity="${se.op||1}"/>`;
+    if(se.dots) pts.forEach(p=>s+=`<circle cx="${X(p.d)}" cy="${Y(p.v)}" r="4.5" fill="${se.c}" stroke="${COL.surface}" stroke-width="2"/>`);
+  });
+  s+=`<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" stroke="${COL.text}" opacity="0"/>
+    <rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" class="hit"/></svg>`;
+  el.innerHTML=s;
+  const hit=el.querySelector(".hit"), xh=el.querySelector(".xh"), tip=document.getElementById("tip");
+  const show=ev=>{
+    const r=el.getBoundingClientRect(); const px=ev.clientX-r.left;
+    const i=Math.round((px-m.l)/iw*span); const ds=addDays(x0,Math.min(Math.max(i,0),span));
+    xh.setAttribute("x1",X(ds));xh.setAttribute("x2",X(ds));xh.setAttribute("opacity",".35");
+    tip.textContent="";
+    const hd=document.createElement("div");hd.className="d";hd.textContent=pretty(ds);tip.appendChild(hd);
+    let any=false;
+    o.series.forEach(se=>{ if(se.noTip) return; se.pts.filter(p=>p.d===ds).forEach(p=>{any=true;
+      const row=document.createElement("div");row.className="r";
+      const k=document.createElement("span");k.className="k";k.style.background=se.c;
+      const v=document.createElement("span");v.className="val";v.textContent=(o.fmt||f1)(p.v)+(p.t?"  "+p.t:"");
+      const n=document.createElement("span");n.className="muted";n.textContent=se.name;
+      row.append(k,v,n);tip.appendChild(row);})});
+    if(!any){const e=document.createElement("div");e.className="muted";e.textContent="No readings";tip.appendChild(e)}
+    tip.style.display="block";
+    const tx=Math.min(ev.clientX+14,window.innerWidth-tip.offsetWidth-10);
+    tip.style.left=(tx+window.scrollX)+"px";tip.style.top=(ev.clientY+window.scrollY+14)+"px";
+  };
+  hit.addEventListener("pointermove",show);
+  hit.addEventListener("pointerleave",()=>{tip.style.display="none";xh.setAttribute("opacity","0")});
+}
+
+/* ---------- render ---------- */
+function render(){
+  const app=document.getElementById("app"); const h=[];
+  for(const k in charts) delete charts[k];
+  h.push(`<div class="row noprint" style="margin-bottom:18px">
+    <div><div class="eyebrow">Stint</div><div style="font-size:22px;font-weight:600;margin-top:2px">45-day dashboard</div></div>
+    <div class="row" style="justify-content:flex-end;flex-wrap:wrap">
+      ${D?`<span class="mono muted" style="font-size:12px">${esc(source)}</span>
+        ${["plan","14","30","all"].map(r=>`<button class="btn ${range===r?"on":""}" data-act="range" data-r="${r}">${r==="plan"?"Plan":r==="all"?"All":"Last "+r+"d"}</button>`).join("")}
+        ${cfg?`<button class="btn" data-act="refresh">${busy?"Loading…":"Refresh"}</button><button class="btn" data-act="lock">Lock</button>`:""}`:""}
+    </div></div>`);
+  if(status) h.push(`<div class="card" style="margin-bottom:16px;border-color:${statusErr?COL.serious:COL.line}"><span style="color:${statusErr?COL.serious:COL.text}">${esc(status)}</span></div>`);
+  if(!D){ h.push(unlockForm()); app.innerHTML=h.join(""); return; }
+
+  const P=planInfo(), dd=days(), [x0,x1]=domain();
+  const w7=win(today,7), wp=win(addDays(today,-7),7);
+  const wk1=P?daysIn(P.st,addDays(P.st,6)).filter(k=>k<=today):[];
+  const cmpDays=P&&P.dayIn>7?wk1:wp, cmpLab=P&&P.dayIn>7?"vs week 1":"vs week before";
+
+  /* hero */
+  const pct=P?Math.min(Math.max((P.dayIn-1)/P.total,0),1):0;
+  const R=46,Cc=2*Math.PI*R;
+  h.push(`<div class="grid g12">
+    <div class="card c8" style="display:flex;gap:28px;align-items:center;padding:24px">
+      <svg width="120" height="120" viewBox="0 0 120 120" style="flex:none" aria-label="plan progress">
+        <circle cx="60" cy="60" r="${R}" fill="none" stroke="${COL.grid}" stroke-width="10"/>
+        <circle cx="60" cy="60" r="${R}" fill="none" stroke="${COL.purple}" stroke-width="10" stroke-linecap="round"
+          stroke-dasharray="${(Cc*pct).toFixed(1)} ${Cc.toFixed(1)}" transform="rotate(-90 60 60)"/>
+        <text x="60" y="58" text-anchor="middle" fill="${COL.text}" font-size="26" font-weight="600" font-family="ui-monospace,monospace">${P?Math.max(P.left,0):"—"}</text>
+        <text x="60" y="78" text-anchor="middle" fill="${COL.muted}" font-size="11">days left</text></svg>
+      <div style="flex:1">
+        <div class="eyebrow">${P?"Day "+Math.max(Math.min(P.dayIn,P.total),0)+" of "+P.total+" · week "+P.week+" of "+P.weeks:"No plan yet"}</div>
+        <div style="font-size:24px;font-weight:600;margin-top:6px;line-height:1.3">${esc(headline())}</div>
+        ${P?`<div class="muted" style="margin-top:8px;font-size:15px">This week: ${esc(FOCUS[Math.min(P.week,FOCUS.length)-1])}</div>
+        <div class="mono muted" style="margin-top:10px;font-size:12px">Retest ${pretty(P.retest)}</div>`:""}
+      </div></div>
+    <div class="card c4">
+      <div class="eyebrow">Wins</div>
+      <div style="margin-top:10px">${(()=>{const W=wins();return W.length?W.map(w=>`<div class="win"><span style="color:${COL.good}">✓</span><span>${esc(w)}</span></div>`).join("")
+        :`<div class="muted" style="font-size:14px">Your wins show up here as the data comes in.</div>`})()}</div>
+    </div></div>`);
+
+  /* KPI tiles */
+  const f7=mean(collect(w7,["f"])), fC=mean(collect(cmpDays,["f"]));
+  const a7=mean(collect(w7,["a"])), aC=mean(collect(cmpDays,["a"]));
+  const bp7=bpAvg(w7), bpC=bpAvg(cmpDays);
+  const wl=weights(), wNow=wl.length?wl[wl.length-1]:null, goal=plan().goalKg;
+  const g14=collect(win(today,14),["f","b","a"]);
+  const eA1c=g14.length>=5?(mean(g14)+2.59)/1.59:null;
+  const bpS=bp7?(bp7.s<T.bp[0]&&bp7.d<T.bp[1]?{c:COL.good,l:"In target",i:"✓"}:bp7.s>=160||bp7.d>=100?{c:COL.crit,l:"High",i:"!"}:bp7.s<140&&bp7.d<90?{c:COL.warn,l:"Close",i:"~"}:{c:COL.serious,l:"Above target",i:"↑"}):{c:COL.muted,l:"No data",i:"·"};
+  const tile=(lab,val,unit,st,sub)=>`<div class="card tile"><div class="row"><span class="eyebrow">${lab}</span>${st?badge(st):""}</div>
+    <div class="v">${val}<span style="font-size:14px;color:var(--muted);font-weight:400"> ${unit}</span></div><div class="sub">${sub}</div></div>`;
+  h.push(`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-top:16px">
+    ${tile("Fasting · 7 days",f1(f7),"mmol/L",stat(f7,0,T.fast[1],10),"target 6–8 · "+cmpLab+" "+(delta(f7,fC,true)||"—"))}
+    ${tile("2h after meal · 7 days",f1(a7),"mmol/L",stat(a7,0,T.after[1],13),"target 6–10 · "+cmpLab+" "+(delta(a7,aC,true)||"—"))}
+    ${tile("Blood pressure · 7 days",bp7?bp7.s+"/"+bp7.d:"—","mmHg",bpS,"target under 130/80 · "+(bp7&&bpC?cmpLab+" "+delta(bp7.s,bpC.s,true)+" / "+delta(bp7.d,bpC.d,true):bp7?bp7.n+" readings":"no readings"))}
+    ${tile("Weight",wNow?wNow.v.toFixed(1):"—","kg",null,wNow&&goal?Math.max(wNow.v-goal,0).toFixed(1)+" kg to "+goal+" · "+(wl.length>1?(wl[0].v-wNow.v).toFixed(1)+" lost since "+short(wl[0].d):""):"set a goal in Stint")}
+    ${tile("Estimated HbA1c",eA1c?eA1c.toFixed(1):"—","%",null,eA1c?"rough guide from 14 days of finger-pricks":"needs 5+ readings in 14 days")}
+  </div>`);
+
+  /* recommendations */
+  const recs=recommendations(), shown=showAllRecs?recs:recs.slice(0,5);
+  h.push(`<div class="grid g12" style="margin-top:16px">
+    <div class="card c7"><div class="row"><span class="eyebrow">Next steps</span>
+      <span class="mono muted" style="font-size:11px">from your targets and the plan · meds changes are the GP's call</span></div>
+      <div style="margin-top:8px">${shown.map((r,i)=>`<div class="rec"><span class="n">${r.pri===0?`<span style="color:${COL.crit}">!</span>`:String(i+1).padStart(2,"0")}</span>
+        <div><div class="t1" ${r.pri===0?`style="color:${COL.crit}"`:""}>${esc(r.title)}</div><div class="why">${esc(r.why)}</div><div class="step">${esc(r.step)}</div></div></div>`).join("")}</div>
+      ${recs.length>5?`<button class="btn" data-act="allrecs" style="margin-top:8px">${showAllRecs?"Show fewer":"Show all "+recs.length}</button>`:""}
+    </div>
+    <div class="card c5"><div class="eyebrow">What helps you</div>
+      <div class="muted" style="font-size:13px;margin-top:6px;line-height:1.5">Next-morning fasting reading, split by what you did the day before. It needs at least 2 days on each side.</div>
+      ${effectRows()}
+    </div></div>`);
+
+  /* glucose chart */
+  const fPts=[],aPts=[],bPts=[],roll=[];
+  Object.keys(dd).sort().forEach(k=>((dd[k].glu)||[]).forEach(r=>{const p={d:k,v:r.v,t:r.t};(r.k==="f"?fPts:r.k==="a"?aPts:r.k==="b"?bPts:[]).push(p)}));
+  daysIn(x0,today<x1?today:x1).forEach(k=>{const v=mean(collect(win(k,7),["f"]));if(v!==null)roll.push({d:k,v})});
+  const gAll=fPts.concat(aPts,bPts).map(p=>p.v);
+  h.push(`<div class="card" style="margin-top:16px"><div class="row"><span class="eyebrow">Blood sugar</span>
+    <span class="mono muted" style="font-size:11px">mmol/L · green band = fasting target 6–8 · dashed = after-meal ceiling 10</span></div>
+    ${lineChart("cg",{label:"Blood sugar readings",x:[x0,x1],y:[2,Math.max(16,Math.ceil(Math.max(...gAll,0))+1)],h:300,ticks:[4,6,8,10,12,14,16],
+      bands:[[T.fast[0],T.fast[1],COL.good,.12]],refs:[{v:10,c:COL.warn,l:"10"}],endLabel:P&&x1===P.retest?"retest →":"",
+      series:[{name:"Fasting 7-day avg",pts:roll,c:COL.s1,line:true,op:.55},
+        {name:"Fasting",pts:fPts,c:COL.s1,dots:true},{name:"Before meal",pts:bPts,c:COL.s3,dots:true},{name:"2h after",pts:aPts,c:COL.s2,dots:true}]})}
+    <div class="legend"><span><i class="dot" style="background:${COL.s1}"></i>Fasting</span><span><i style="background:${COL.s1};opacity:.55"></i>Fasting 7-day average</span>
+      <span><i class="dot" style="background:${COL.s3}"></i>Before meal</span><span><i class="dot" style="background:${COL.s2}"></i>2h after meal</span></div></div>`);
+
+  /* BP + weight */
+  const sP=[],dP=[];Object.keys(dd).sort().forEach(k=>{if(dd[k].bp){sP.push({d:k,v:dd[k].bp[0]});dP.push({d:k,v:dd[k].bp[1]})}});
+  const bpVals=sP.concat(dP).map(p=>p.v);
+  const tr=wtTrend(); const wDom=range==="all"&&wl.length?[wl[0].d,x1]:[x0,x1];
+  const proj=tr&&P&&between(today,P.retest)>0?[{d:today,v:tr.at(today)},{d:P.retest,v:tr.at(P.retest)}]:[];
+  const wv=wl.filter(p=>p.d>=wDom[0]).map(p=>p.v).concat(proj.map(p=>p.v)); if(goal) wv.push(goal);
+  const wlo=wv.length?Math.floor(Math.min(...wv))-1:80, whi=wv.length?Math.ceil(Math.max(...wv))+1:110;
+  const wt=[];for(let v=Math.ceil(wlo/2)*2;v<=whi;v+=2)wt.push(v);
+  h.push(`<div class="grid g12" style="margin-top:16px">
+    <div class="card c6"><div class="row"><span class="eyebrow">Blood pressure</span><span class="mono muted" style="font-size:11px">mmHg · dashed = 130/80</span></div>
+      ${lineChart("cb",{label:"Blood pressure",x:[x0,x1],y:[Math.min(70,...bpVals)-5,Math.max(160,...bpVals)+5],h:240,ticks:[70,80,90,100,110,120,130,140,150,160],fmt:v=>String(Math.round(v)),
+        refs:[{v:130,c:COL.good,l:"130"},{v:80,c:COL.good,l:"80"}],
+        series:[{name:"Systolic",pts:sP,c:COL.s1,line:true,dots:true},{name:"Diastolic",pts:dP,c:COL.s2,line:true,dots:true}]})}
+      <div class="legend"><span><i style="background:${COL.s1}"></i>Systolic</span><span><i style="background:${COL.s2}"></i>Diastolic</span></div></div>
+    <div class="card c6"><div class="row"><span class="eyebrow">Weight</span>
+      <span class="mono muted" style="font-size:11px">${tr?(tr.slope<=0?"−":"+")+Math.abs(tr.slope*7).toFixed(2)+" kg/week trend":"kg"}${proj.length?" · on this pace "+proj[1].v.toFixed(1)+" at the retest":""}</span></div>
+      ${lineChart("cw",{label:"Weight",x:wDom,y:[wlo,whi],h:240,ticks:wt,
+        refs:goal?[{v:goal,c:COL.good,l:"goal "+goal}]:[],
+        series:[{name:"Weight",pts:wl,c:COL.s1,line:true,dots:true},{name:"Projected",pts:proj,c:COL.s1,line:true,dash:true,op:.6,noTip:true}]})}
+      <div class="legend"><span><i style="background:${COL.s1}"></i>Weight</span>${proj.length?`<span><i style="background:${COL.s1};opacity:.6"></i>Projection on current pace (dashed)</span>`:""}</div></div>
+  </div>`);
+
+  /* habit heatmap */
+  const hd=daysIn(x0,today<x1?today:x1);
+  const rows=[["Morning meds",k=>dd[k]?!!(dd[k].medsAM??dd[k].meds):null],["Night meds",k=>dd[k]?!!(dd[k].medsPM??dd[k].meds):null],
+    ["Walk after dinner",k=>dd[k]?!!dd[k].walk:null],["Alcohol-free",k=>dd[k]&&typeof dd[k].drinks==="number"?dd[k].drinks===0:null],
+    ["Fasting logged",k=>gl(k,["f"]).length>0],["BP logged",k=>!!(dd[k]&&dd[k].bp)]];
+  h.push(`<div class="card" style="margin-top:16px"><div class="row"><span class="eyebrow">Habits, day by day</span>
+    <span class="legend" style="margin:0"><span><i class="dot" style="background:${COL.good};border-radius:2px"></i>done</span><span><i class="dot" style="background:${COL.grid};border-radius:2px"></i>not logged / not done</span></span></div>
+    <div class="hm" style="grid-template-columns:auto repeat(${hd.length},1fr) auto;margin-top:12px">
+    ${rows.map(([lab,fn])=>{let yes=0,n=0;const cells=hd.map(k=>{const v=fn(k);if(v!==null){n++;if(v)yes++}
+      return `<div class="cell" data-tip="${esc(pretty(k)+" · "+lab+": "+(v===null?"not logged":v?"done":"no"))}" style="background:${v?COL.good:COL.grid};opacity:${v?1:v===false?.9:.45}"></div>`}).join("");
+      return `<div class="lab">${esc(lab)}</div>${cells}<div class="pct">${n?Math.round(yes/hd.length*100)+"%":"—"}</div>`}).join("")}
+    </div>
+    <div class="row mono muted" style="font-size:11px;margin-top:6px"><span>${short(hd[0])}</span><span>% of days</span><span>${short(hd[hd.length-1])}</span></div></div>`);
+
+  /* week table + bloods */
+  h.push(`<div class="grid g12" style="margin-top:16px">
+    <div class="card c7"><div class="eyebrow">Week by week</div>${weekTable()}</div>
+    <div class="card c5"><div class="row"><span class="eyebrow">Bloods</span>
+      <button class="btn noprint" data-act="labopen">${labOpen?"Close":"Add results"}</button></div>${labsPanel()}</div></div>`);
+
+  h.push(`<div class="row noprint" style="margin-top:24px">
+    <span class="mono muted" style="font-size:11px">Decrypted in this browser only. Nothing here is sent anywhere except your own encrypted sync file.</span>
+    <button class="btn" data-act="print">Print summary for the GP</button></div>`);
+  app.innerHTML=h.join("");
+  drawCharts();
+}
+
+function effectRows(){
+  const dd=days();
+  const rows=[["Walked after dinner",effect(k=>dd[k]&&dd[k].touched?!!dd[k].walk:null),"walked","didn't"],
+    ["Alcohol-free",effect(k=>dd[k]&&typeof dd[k].drinks==="number"?dd[k].drinks===0:null),"alcohol-free","drank"],
+    ["Both meds taken",effect(k=>dd[k]&&dd[k].touched?medsOk(dd[k])===2:null),"both taken","missed one"]];
+  const max=Math.max(12,...rows.filter(r=>r[1]).map(r=>Math.max(r[1].yes,r[1].no)));
+  return rows.map(([lab,e,ya,na])=>`<div style="padding:12px 0;border-top:1px solid var(--line)">
+    <div class="row"><span style="font-size:14px">${lab}</span>
+      ${e?`<span class="mono" style="font-size:13px;color:${e.diff<0?COL.good:COL.muted}">${e.diff<0?"↓ "+Math.abs(e.diff).toFixed(1)+" lower":"no benefit yet"}</span>`:`<span class="mono muted" style="font-size:12px">not enough days yet</span>`}</div>
+    ${e?[[ya,e.yes,e.ny,COL.s1],[na,e.no,e.nn,COL.muted]].map(([l,v,n,c])=>`<div style="display:flex;align-items:center;gap:10px;margin-top:6px">
+      <span class="mono muted" style="font-size:11px;width:84px">${l}</span>
+      <div style="flex:1;height:10px;background:${COL.grid};border-radius:2px"><div style="width:${(v/max*100).toFixed(1)}%;height:10px;background:${c};border-radius:0 4px 4px 0"></div></div>
+      <span class="mono" style="font-size:12px;width:70px;text-align:right">${f1(v)} <span class="muted">(${n}d)</span></span></div>`).join(""):""}
+  </div>`).join("");
+}
+function weekTable(){
+  const P=planInfo(); if(!P) return `<div class="muted">Set a plan in Stint first.</div>`;
+  const rows=[];
+  for(let w=1;w<=P.weeks;w++){const a=addDays(P.st,(w-1)*7);if(a>today)break;
+    const ds=daysIn(a,addDays(a,6)).filter(k=>k<=today&&k<=P.retest);
+    const wt=weights().filter(p=>ds.includes(p.d)).pop();
+    const bp=bpAvg(ds);
+    const md=ds.reduce((s,k)=>s+medsOk(days()[k]),0);
+    rows.push(`<tr><td>${w} <span class="muted">${short(a)}</span></td><td>${f1(mean(collect(ds,["f"])))}</td><td>${f1(mean(collect(ds,["a"])))}</td>
+      <td>${bp?bp.s+"/"+bp.d:"—"}</td><td>${wt?wt.v.toFixed(1):"—"}</td>
+      <td>${ds.filter(k=>days()[k]&&days()[k].walk).length}/${ds.length}</td><td>${ds.filter(k=>days()[k]&&days()[k].drinks===0).length}/${ds.length}</td>
+      <td>${Math.round(md/(ds.length*2)*100)}%</td></tr>`);}
+  return `<table class="t" style="margin-top:8px"><tr><th>Week</th><th>Fasting</th><th>2h after</th><th>BP</th><th>kg</th><th>Walks</th><th>Alc-free</th><th>Meds</th></tr>${rows.join("")}</table>
+    <div class="mono muted" style="font-size:11px;margin-top:8px">Averages per plan week. This table is the accessible view of the charts above.</div>`;
+}
+function labsPanel(){
+  const L=D.labs||[];
+  let s="";
+  if(L.length){
+    s+=`<table class="t" style="margin-top:8px"><tr><th>Test</th>${L.map(l=>`<th>${short(l.date)}</th>`).join("")}<th>Target</th></tr>
+      ${LAB_FIELDS.filter(f=>L.some(l=>typeof l[f[0]]==="number")).map(f=>`<tr><td style="font-family:inherit">${f[1]}</td>
+        ${L.map((l,i)=>{const v=l[f[0]];const prev=i?L[i-1][f[0]]:undefined;
+          return `<td>${typeof v==="number"?v:"—"}${typeof v==="number"&&typeof prev==="number"?" "+delta(v,prev,f[0]!=="egfr"):""}</td>`}).join("")}
+        <td class="muted">${f[4]}</td></tr>`).join("")}</table>`;
+    const base=L[0];
+    if(base.hba1c) s+=`<div class="muted" style="font-size:13px;margin-top:10px;line-height:1.5">HbA1c averages about 3 months, so a retest shows a trend, not the finish line. Ask the GP what change they'd count as progress.</div>`;
+  } else s+=`<div class="muted" style="font-size:14px;margin-top:10px">No results yet. Add your baseline bloods so the retest has something to compare against.</div>`;
+  if(labOpen) s+=`<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+      <label><div class="eyebrow" style="font-size:9px">Date collected</div><input id="lb_date" type="date" class="field" value="${today}"></label>
+      ${LAB_FIELDS.map(f=>`<label><div class="eyebrow" style="font-size:9px">${f[1]} ${f[2]?"("+f[2]+")":""}</div><input id="lb_${f[0]}" class="field" inputmode="decimal"></label>`).join("")}
+    </div><button class="btn-primary" data-act="savelab" style="margin-top:12px">Save (encrypted)</button></div>`;
+  return s;
+}
+function unlockForm(){
+  const host=location.hostname.endsWith(".github.io")?location.hostname.split(".")[0]+"/stint-data":"";
+  return `<div class="card" style="max-width:520px;margin:40px auto">
+    <div class="eyebrow">Unlock your data</div>
+    <div class="muted" style="font-size:14px;margin-top:8px;line-height:1.5">Same repo, token and passphrase as Stint's sync. The data is decrypted here in your browser and never leaves it unencrypted.</div>
+    <label><div class="eyebrow" style="font-size:9px;margin-top:14px">Private repo</div><input id="u_repo" class="field" value="${esc(host)}" style="margin-top:4px"></label>
+    <label><div class="eyebrow" style="font-size:9px;margin-top:12px">Token</div><input id="u_tok" type="password" class="field" style="margin-top:4px" placeholder="github_pat_..."></label>
+    <label><div class="eyebrow" style="font-size:9px;margin-top:12px">Passphrase</div><input id="u_pass" type="password" class="field" style="margin-top:4px"></label>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px" class="muted"><input id="u_rem" type="checkbox" checked> Remember on this browser (also turns on Stint sync here)</label>
+    <button class="btn-primary" data-act="unlock" style="margin-top:14px;width:100%">${busy?"Unlocking…":"Unlock"}</button></div>`;
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-act]"); if(!b) return; const a=b.dataset.act;
+  if(a==="range"){range=b.dataset.r;render()}
+  else if(a==="refresh"){load()}
+  else if(a==="lock"){lock()}
+  else if(a==="allrecs"){showAllRecs=!showAllRecs;render()}
+  else if(a==="labopen"){labOpen=!labOpen;render()}
+  else if(a==="print"){window.print()}
+  else if(a==="unlock"){
+    if(busy) return; busy=true; status="Unlocking. Deriving the key takes a few seconds…"; statusErr=false;
+    const r=document.getElementById("u_repo").value,t=document.getElementById("u_tok").value,p=document.getElementById("u_pass").value,m=document.getElementById("u_rem").checked;
+    render(); document.getElementById("u_repo").value=r; document.getElementById("u_tok").value=t; document.getElementById("u_pass").value=p;
+    try{await unlock(r,t,p,m)}catch(err){status=err.message||"Couldn't unlock.";statusErr=true;busy=false;render();
+      document.getElementById("u_repo").value=r;document.getElementById("u_tok").value=t;}
+  }
+  else if(a==="savelab"){
+    const lab={date:document.getElementById("lb_date").value||today};
+    LAB_FIELDS.forEach(f=>{const v=parseFloat((document.getElementById("lb_"+f[0]).value||"").replace(",","."));if(!isNaN(v))lab[f[0]]=v});
+    if(Object.keys(lab).length<2){status="Enter at least one result.";statusErr=true;render();return}
+    try{await saveLab(lab);labOpen=false;statusErr=false}catch(err){status=err.message;statusErr=true}
+    render();
+  }
+});
+document.addEventListener("pointerover",e=>{const c=e.target.closest("[data-tip]");const tip=document.getElementById("tip");
+  if(!c){if(!e.target.closest(".chart"))tip.style.display="none";return}
+  tip.textContent=c.dataset.tip;tip.style.display="block";
+  const r=c.getBoundingClientRect();tip.style.left=Math.min(r.left+window.scrollX,window.innerWidth-tip.offsetWidth-10)+"px";tip.style.top=(r.bottom+window.scrollY+6)+"px";});
+let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(drawCharts,120)});
+window.addEventListener("focus",()=>{if(D&&cfg&&!busy)load()});
+render(); load();
+</script>
+</body>
+</html>

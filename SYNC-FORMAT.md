@@ -21,7 +21,7 @@ Stint can sync between devices through one file, `stint.sync.json`, in a private
 2. `plaintext = AES-GCM-decrypt(key, iv, data)`, with no additional data.
 3. `JSON.parse(UTF-8 decode(plaintext))` gives the Stint state below.
 
-Read the file with `GET https://api.github.com/repos/{owner}/{repo}/contents/stint.sync.json`, sending `Authorization: Bearer <token>`. A fine-grained token with **Contents: Read-only** on that one repo is enough for a read-only dashboard.
+Read the file with `GET https://api.github.com/repos/{owner}/{repo}/contents/stint.sync.json`, sending `Authorization: Bearer <token>`. A fine-grained token with **Contents: Read-only** on that one repo is enough to read. `dashboard.html` uses the same read-write token as the app, because saving bloods writes back.
 
 ## Stint state (plaintext)
 
@@ -30,6 +30,7 @@ Read the file with `GET https://api.github.com/repos/{owner}/{repo}/contents/sti
 | `start` | First day Stint was used (YYYY-MM-DD) |
 | `plan` | `{ retest, start, goalKg, baseKg, baseDate }` |
 | `days` | Map of `YYYY-MM-DD` → day record |
+| `labs` | Array of blood results `{ date, hba1c, fg, ldl, tc, tg, ggt, alt, ferritin, egfr }`, added from the dashboard |
 | `medLabels`, `swaps`, `taper`, `claimed` | App settings |
 | `lastSave` | ms timestamp of the last local save |
 
