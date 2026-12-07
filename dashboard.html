@@ -74,6 +74,20 @@ table.t td:first-child,table.t th:first-child{text-align:left}
 .hm .cell:hover{outline:1px solid var(--text)}
 .hm .pct{font-family:var(--mono);font-size:12px;text-align:right;padding-left:10px}
 a{color:var(--purple)}
+.gcard{padding:14px 14px 12px}
+.gauge{width:100%;height:auto;display:block;margin-top:4px}
+.needle{transition:transform 1.4s cubic-bezier(.2,1.4,.4,1)}
+.gcard .sub{font-size:11px;color:var(--muted);text-align:center;margin-top:2px;line-height:1.4}
+.shift{display:flex;align-items:center;gap:5px;margin-top:14px}
+.led{width:22px;height:12px;border-radius:3px;background:var(--c);box-shadow:0 0 8px var(--c),inset 0 0 3px #fff6}
+.led[style*="--off"]{background:#1A1E27;box-shadow:inset 0 0 0 1px #2C3340}
+.shift.flash .led{animation:fl .5s steps(2) infinite}
+@keyframes fl{50%{opacity:.25}}
+.lcd{font-family:var(--mono);font-size:56px;font-weight:700;line-height:1;color:#7CFFB0;background:#07100B;border:1px solid #1E3A28;
+  border-radius:6px;padding:6px 14px;display:inline-block;text-shadow:0 0 12px #3CFF8A88;letter-spacing:.05em}
+.big{font-family:var(--mono);font-size:34px;font-weight:700;line-height:1.1}
+.ms{border:1px solid var(--line);border-radius:6px;padding:12px 14px;background:#161A23}
+.ms.on{border-color:#338ced66;background:#141C2A}
 @media print{
   body{background:#fff;color:#000}.card{border-color:#ccc;background:#fff;break-inside:avoid}
   .noprint{display:none!important}
@@ -105,7 +119,7 @@ const f1=v=>v===null||v===undefined||isNaN(v)?"—":v.toFixed(1);
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 let D=null, cfg=null, key=null, sha=null, remoteCopy=null, source="", status="", statusErr=false, busy=false;
-let range="plan", showAllRecs=false, labOpen=false, pendingLab=null;
+let range="plan", showAllRecs=false, labOpen=false, alcOpen=false, pendingLabs=null, labMarker="hba1c";
 try{cfg=JSON.parse(localStorage.getItem(SYNC_KEY)||"null")}catch(e){}
 
 
@@ -128,7 +142,9 @@ async function load(){
       if(loc&&loc.days){D=loc;source="This browser's Stint data (not synced)";}
     }
     status="";
-    if(D&&pendingLab){await saveLab(pendingLab);pendingLab=null;}
+    if(D&&pendingLabs){const n=pendingLabs.length;await saveData(d=>{pendingLabs.forEach(lab=>{
+      d.labs=(d.labs||[]).filter(x=>x.date!==lab.date).concat([lab])});d.labs.sort((a,b)=>a.date<b.date?-1:1)},
+      n+" blood result"+(n>1?" sets":"")+" saved and synced (encrypted).");pendingLabs=null;}
   }catch(e){status=e.message||"Couldn't load.";statusErr=true}
   busy=false; render();
 }
@@ -151,14 +167,16 @@ function lock(){ D=null;key=null;remoteCopy=null;
 
 /* bloods are stored inside the encrypted data (D.labs) and pushed back to the sync file */
 async function saveLab(lab){
-  D.labs=(D.labs||[]).filter(x=>x.date!==lab.date).concat([lab]).sort((a,b)=>a.date<b.date?-1:1);
-  D.lastSave=Date.now();
+  return saveData(d=>{d.labs=(d.labs||[]).filter(x=>x.date!==lab.date).concat([lab]).sort((a,b)=>a.date<b.date?-1:1)},"Bloods saved and synced (encrypted).");
+}
+async function saveData(mut,msg){
+  mut(D); D.lastSave=Date.now();
   if(!cfg||!cfg.key){ localStorage.setItem(LOCAL_KEY,JSON.stringify(D)); status="Saved to this browser."; return; }
   for(let i=0;i<3;i++){
     const rem=await pull(cfg); let base=remoteCopy, merged=D;
     if(rem){const r=await open_(rem.env,key); merged=merge3(base,D,r);}
     const ok=await push(cfg,await seal(merged,key,cfg.salt),rem&&rem.sha);
-    if(ok){D=merged;remoteCopy=JSON.parse(JSON.stringify(merged));status="Bloods saved and synced (encrypted).";return;}
+    if(ok){D=merged;remoteCopy=JSON.parse(JSON.stringify(merged));status=msg||"Saved and synced (encrypted).";return;}
   }
   throw new Error("Couldn't save. Try again.");
 }
@@ -167,15 +185,20 @@ async function saveLab(lab){
 const LAB_FIELDS=[["hba1c","HbA1c","%",7,"under 7%"],["fg","Fasting glucose (lab)","mmol/L",7,"4 to 7"],
   ["ldl","LDL cholesterol","mmol/L",2.5,"under 2.5"],["tc","Total cholesterol","mmol/L",5.5,"under 5.5"],
   ["tg","Triglycerides","mmol/L",2,"under 2"],["ggt","GGT (liver)","U/L",50,"under 50"],["alt","ALT (liver)","U/L",40,"under 40"],
-  ["ferritin","Ferritin","ug/L",300,"under 300"],["egfr","eGFR","",90,"over 90"]];
-/* ---------- link import for bloods: #lab=YYYY-MM-DD,hba1c:7.5,fg:8.0,ldl:3.0 ---------- */
+  ["hdl","HDL cholesterol","mmol/L",1,"over 1.0"],["ast","AST (liver)","U/L",40,"under 40"],
+  ["ferritin","Ferritin","ug/L",300,"under 300"],["egfr","eGFR","",90,"over 90"],["vitd","Vitamin D","nmol/L",50,"over 50"]];
+const HIGHER_BETTER=["egfr","hdl","vitd"];
+/* ---------- link import for bloods: #lab=YYYY-MM-DD,hba1c:7.5,fg:8.0;YYYY-MM-DD,hba1c:7.1 (one set per ;) ---------- */
 (function(){
   const h=location.hash.slice(1); if(!h.startsWith("lab=")) return;
-  const parts=decodeURIComponent(h.slice(4)).split(","); const date=parts.shift();
-  if(!/^\d{4}-\d\d-\d\d$/.test(date)) return;
-  const lab={date};
-  parts.forEach(p=>{const[k,v]=p.split(":");const x=parseFloat(v);if(LAB_FIELDS.some(f=>f[0]===k)&&!isNaN(x))lab[k]=x});
-  pendingLab=lab;
+  const sets=[];
+  decodeURIComponent(h.slice(4)).split(";").forEach(chunk=>{
+    const parts=chunk.split(","); const date=parts.shift();
+    if(!/^\d{4}-\d\d-\d\d$/.test(date)) return;
+    const lab={date};
+    parts.forEach(p=>{const[k,v]=p.split(":");const x=parseFloat(v);if(LAB_FIELDS.some(f=>f[0]===k)&&!isNaN(x))lab[k]=x});
+    if(Object.keys(lab).length>1) sets.push(lab);});
+  if(sets.length) pendingLabs=sets;
   try{history.replaceState(null,"",location.pathname)}catch(e){}
 })();
 
@@ -229,7 +252,7 @@ function stat(v,lo,hi,warnHi){ // status object with a label: never colour alone
 const badge=s=>`<span class="badge" style="color:${s.c};border-color:${s.c}66">${s.i} ${s.l}</span>`;
 const delta=(now,then,goodDown,unit)=>{if(now===null||then===null)return "";const d=now-then;
   if(Math.abs(d)<0.05)return `<span class="muted">same</span>`;
-  const good=goodDown?d<0:d>0;return `<span style="color:${good?COL.good:COL.serious}">${d<0?"↓":"↑"} ${Math.abs(d).toFixed(1)}${unit||""}</span>`};
+  const good=goodDown?d<0:d>0;return `<span style="color:${good?COL.good:COL.serious}">${d<0?"↓":"↑"} ${Math.abs(d)>=20?Math.round(Math.abs(d)):Math.abs(d).toFixed(1)}${unit||""}</span>`};
 
 /* ---------- recommendations: rule-based, from the plan and targets ---------- */
 function recommendations(){
@@ -381,9 +404,10 @@ function drawOne(el,o){
   (o.refs||[]).forEach(r=>s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(r.v)}" y2="${Y(r.v)}" stroke="${r.c}" stroke-dasharray="4 4" opacity=".75"/>
     <text x="${W-m.r}" y="${Y(r.v)-5}" fill="${r.c}" font-size="11" text-anchor="end">${esc(r.l)}</text>`);
   // x labels: ~6 dates
-  const step=Math.max(1,Math.ceil(span/6));
+  if(o.xYears){ o.series[0].pts.forEach(p=>s+=`<text x="${X(p.d)}" y="${H-6}" fill="${COL.muted}" font-size="11" text-anchor="middle" font-family="ui-monospace,monospace">${MON[pd(p.d).getMonth()]} ${p.d.slice(2,4)}</text>`); }
+  else { const step=Math.max(1,Math.ceil(span/6));
   for(let i=0;i<=span;i+=step){const ds=addDays(x0,i);
-    s+=`<text x="${X(ds)}" y="${H-6}" fill="${COL.muted}" font-size="11" text-anchor="middle" font-family="ui-monospace,monospace">${short(ds)}</text>`}
+    s+=`<text x="${X(ds)}" y="${H-6}" fill="${COL.muted}" font-size="11" text-anchor="middle" font-family="ui-monospace,monospace">${short(ds)}</text>`} }
   if(today>=x0&&today<x1) s+=`<line x1="${X(today)}" x2="${X(today)}" y1="${m.t}" y2="${m.t+ih}" stroke="${COL.muted}" stroke-dasharray="2 3" opacity=".6"/>
     <text x="${X(today)+4}" y="${m.t+10}" fill="${COL.muted}" font-size="10">today</text>`;
   if(o.endLabel) s+=`<text x="${W-m.r}" y="${m.t+10}" fill="${COL.purple}" font-size="10" text-anchor="end">${esc(o.endLabel)}</text>`;
@@ -403,7 +427,9 @@ function drawOne(el,o){
     tip.textContent="";
     const hd=document.createElement("div");hd.className="d";hd.textContent=pretty(ds);tip.appendChild(hd);
     let any=false;
-    o.series.forEach(se=>{ if(se.noTip) return; se.pts.filter(p=>p.d===ds).forEach(p=>{any=true;
+    const near=se=>{if(!o.xYears)return se.pts.filter(p=>p.d===ds);let b=null;se.pts.forEach(p=>{if(!b||Math.abs(between(p.d,ds))<Math.abs(between(b.d,ds)))b=p});return b?[b]:[]};
+    if(o.xYears){const n=near(o.series[0])[0];if(n){hd.textContent=pretty(n.d)+" "+n.d.slice(0,4);xh.setAttribute("x1",X(n.d));xh.setAttribute("x2",X(n.d));}}
+    o.series.forEach(se=>{ if(se.noTip) return; near(se).forEach(p=>{any=true;
       const row=document.createElement("div");row.className="r";
       const k=document.createElement("span");k.className="k";k.style.background=se.c;
       const v=document.createElement("span");v.className="val";v.textContent=(o.fmt||f1)(p.v)+(p.t?"  "+p.t:"");
@@ -416,6 +442,141 @@ function drawOne(el,o){
   };
   hit.addEventListener("pointermove",show);
   hit.addEventListener("pointerleave",()=>{tip.style.display="none";xh.setAttribute("opacity","0")});
+}
+
+/* ---------- motorsport gauges ---------- */
+let gaugesAnimated=false;
+const gPt=(cx,cy,r,deg)=>{const a=deg*Math.PI/180;return [cx+r*Math.sin(a),cy-r*Math.cos(a)]};
+function gArc(cx,cy,r,d1,d2){const p1=gPt(cx,cy,r,d1),p2=gPt(cx,cy,r,d2);
+  return `M${p1[0].toFixed(1)} ${p1[1].toFixed(1)}A${r} ${r} 0 ${d2-d1>180?1:0} 1 ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`}
+/* o: {label, unit, min, max, value, ghost, zones:[[from,to,color]], target:[lo,hi], step, fmt, sub, status, markers:[{v,l,c}]} */
+function gauge(o){
+  const cx=100,cy=96,R=80, A0=-135, SW=270;
+  const ang=v=>A0+(Math.min(Math.max(v,o.min),o.max)-o.min)/(o.max-o.min)*SW;
+  const fmt=o.fmt||(v=>v.toFixed(1));
+  let s=`<svg viewBox="-16 -4 232 200" class="gauge" role="img" aria-label="${esc(o.label+": "+(o.value==null?"no data":fmt(o.value)+" "+o.unit))}">
+    <defs><radialGradient id="face" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#1F2532"/><stop offset="1" stop-color="#0F1218"/></radialGradient></defs>
+    <circle cx="${cx}" cy="${cy}" r="${R+12}" fill="url(#face)" stroke="#2C3340" stroke-width="1.5"/>
+    <path d="${gArc(cx,cy,R,A0,A0+SW)}" stroke="${COL.grid}" stroke-width="9" fill="none"/>`;
+  (o.zones||[]).forEach(z=>s+=`<path d="${gArc(cx,cy,R,ang(z[0]),ang(z[1]))}" stroke="${z[2]}" stroke-width="9" fill="none" opacity="${z[3]||.85}"/>`);
+  if(o.target) s+=`<path d="${gArc(cx,cy,R+7,ang(o.target[0]),ang(o.target[1]))}" stroke="${COL.good}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  let step=o.step||((o.max-o.min)/6);
+  while((o.max-o.min)/step>6.01) step*=2;
+  for(let v=o.min,i=0;v<=o.max+1e-9;v+=step/2,i++){
+    const major=i%2===0, a=ang(v), p1=gPt(cx,cy,R-6,a), p2=gPt(cx,cy,R-(major?16:11),a);
+    const red=(o.zones||[]).some(z=>z[2]===COL.crit&&v>=z[0]-1e-9&&v<=z[1]);
+    s+=`<line x1="${p1[0].toFixed(1)}" y1="${p1[1].toFixed(1)}" x2="${p2[0].toFixed(1)}" y2="${p2[1].toFixed(1)}" stroke="${red?COL.crit:"#9AA3B5"}" stroke-width="${major?2:1}"/>`;
+    if(major){const pl=gPt(cx,cy,R-27,a);s+=`<text x="${pl[0].toFixed(1)}" y="${(pl[1]+3.5).toFixed(1)}" fill="${red?COL.crit:"#9AA3B5"}" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">${+v.toFixed(1)}</text>`}
+  }
+  (o.markers||[]).forEach(m=>{const a=ang(m.v),p1=gPt(cx,cy,R+4,a),p2=gPt(cx,cy,R+16,a),pl=gPt(cx,cy,R+24,a);
+    s+=`<line x1="${p1[0].toFixed(1)}" y1="${p1[1].toFixed(1)}" x2="${p2[0].toFixed(1)}" y2="${p2[1].toFixed(1)}" stroke="${m.c}" stroke-width="2.5"/>
+      <text x="${pl[0].toFixed(1)}" y="${(pl[1]+3).toFixed(1)}" fill="${m.c}" font-size="9" text-anchor="middle">${esc(m.l)}</text>`});
+  const needle=(v,ghost)=>`<g class="needle" data-rot="${ang(v).toFixed(1)}" style="transform-origin:${cx}px ${cy}px;transform:rotate(${gaugesAnimated?ang(v).toFixed(1):A0}deg)">
+    <path d="M${cx-3} ${cy+10}L${cx-1.2} ${cy-R+8}L${cx+1.2} ${cy-R+8}L${cx+3} ${cy+10}Z" fill="${ghost?"#79839A":"#FF5A36"}" opacity="${ghost?.55:1}"
+      ${ghost?"":`style="filter:drop-shadow(0 0 4px #FF5A3699)"`}/></g>`;
+  if(o.ghost!=null) s+=needle(o.ghost,true);
+  if(o.value!=null) s+=needle(o.value,false);
+  s+=`<circle cx="${cx}" cy="${cy}" r="9" fill="#2A303C" stroke="#454D5E"/><circle cx="${cx}" cy="${cy}" r="3" fill="#FF5A36"/>
+    <rect x="${cx-34}" y="${cy+22}" width="68" height="24" rx="3" fill="#0A0C10" stroke="#2C3340"/>
+    <text x="${cx}" y="${cy+39}" fill="${o.value==null?COL.muted:"#E8EAF0"}" font-size="16" font-weight="700" text-anchor="middle" font-family="ui-monospace,monospace">${o.value==null?"--.-":fmt(o.value)}</text>
+    <text x="${cx}" y="${cy+58}" fill="${COL.muted}" font-size="9" text-anchor="middle" letter-spacing="1">${esc(o.unit)}</text>
+  </svg>`;
+  return `<div class="card gcard"><div class="eyebrow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(o.label)}</div>${s}
+    ${o.status?`<div style="text-align:center;margin-top:2px">${badge(o.status)}</div>`:""}
+    <div class="sub mono">${o.sub||""}</div></div>`;
+}
+function animateGauges(){
+  if(gaugesAnimated) return;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{document.querySelectorAll(".needle").forEach(n=>n.style.transform=`rotate(${n.dataset.rot}deg)`);gaugesAnimated=true}));
+}
+const Z=(pairs)=>pairs; // readability
+function glucoseZones(hiGood){return [[2,4,COL.crit],[4,hiGood,COL.good],[hiGood,hiGood+2,COL.warn],[hiGood+2,15,COL.serious],[15,22,COL.crit]]}
+
+/* today's checklist as shift lights */
+function shiftLights(){
+  const dd=days(), x=dd[today]||{}, P=planInfo();
+  const items=[["Fasting",gl(today,["f"]).length>0],["AM meds",!!(x.medsAM??x.meds)],["Walk",!!x.walk],["PM meds",!!(x.medsPM??x.meds)],["Alc-free",x.drinks===0]];
+  const bpWeek=win(today,7).filter(k=>dd[k]&&dd[k].bp).length;
+  if(P&&(P.week===1||bpWeek<2)) items.splice(2,0,["BP",!!x.bp]);
+  const n=items.length, done=items.filter(i=>i[1]).length, full=done===n;
+  const colAt=i=>i<n*0.4?COL.good:i<n*0.75?COL.warn:COL.crit;
+  return `<div class="shift ${full?"flash":""}" title="Today's checklist">
+    ${items.map((it,i)=>`<div class="led" style="--c:${full?"#338ced":colAt(i)};${i<done?"":"--off:1"}" data-tip="${esc(it[0]+": "+(it[1]?"done":"not yet"))}"></div>`).join("")}
+    <span class="mono" style="font-size:11px;margin-left:10px;color:${full?"#338ced":COL.muted}">${full?"ALL DONE":done+"/"+n+" today"}</span></div>`;
+}
+
+/* ---------- alcohol-free ---------- */
+const AF_MILESTONES=[
+ [1,"Day 1","Alcohol is cleared within about a day, and your liver stops prioritising it.",
+  "If you've been drinking daily, withdrawal can start in the first 1 to 3 days. Shaking, sweating, confusion or hallucinations mean go to ED.",
+  null],
+ [3,"Day 3","Any withdrawal symptoms usually peak and start to ease. Sleep may be patchy for a while before it gets better.",
+  "If you take glucose-lowering medicines, sugar readings can fall faster than you expect as things improve. Under 4: eat something sugary, recheck, and tell your GP.",
+  null],
+ [7,"Week 1","Hydration and energy pick up. Sleep usually starts to settle. Reflux and an upset stomach often ease.",null,null],
+ [14,"Week 2","GGT (the liver enzyme most linked to alcohol) has roughly a 2 to 3 week half-life, so it's usually falling by now.",null,
+  ["GGT and alcohol (GPnotebook)","https://gpnotebook.com/en-AU/pages/surgery/gamma-gt-ggt-and-alcohol"]],
+ [28,"Week 4","In a study of a month off alcohol, people's insulin resistance, blood pressure and weight all improved, along with growth factors linked to cancer.",
+  "Heavier drinkers usually see bigger BP drops from cutting back.",
+  ["Mehta et al., BMJ Open 2018","https://pmc.ncbi.nlm.nih.gov/articles/PMC5942469"]],
+ [45,"Day 45","Retest territory. Liver enzymes are often clearly lower if alcohol was a main driver. Ferritin and HbA1c move more slowly, so expect a trend rather than normal.",null,
+  ["Alcohol reduction and blood pressure (Roerecke, Lancet Public Health 2017)","https://pmc.ncbi.nlm.nih.gov/articles/PMC6118407"]],
+ [90,"Month 3","HbA1c now fully reflects alcohol-free months. Liver tests often return to normal if alcohol was the cause, and ferritin keeps coming down.",null,null]];
+
+function afStats(){
+  const dd=days(), P=planInfo();
+  const keys=Object.keys(dd).filter(k=>typeof dd[k].drinks==="number").sort();
+  const drank=keys.filter(k=>dd[k].drinks>0);
+  const lastDrink=drank.length?drank[drank.length-1]:null;
+  const from=lastDrink||(P?addDays(P.st,-1):keys.length?addDays(keys[0],-1):today);
+  const since=Math.max(between(from,today),0);
+  const pdays=P?daysIn(P.st,today).filter(k=>k>=P.st):keys;
+  const afDays=pdays.filter(k=>dd[k]&&dd[k].drinks===0).length;
+  const logged=pdays.filter(k=>dd[k]&&typeof dd[k].drinks==="number").length;
+  return {since,lastDrink,afDays,logged};
+}
+function alcoholCard(){
+  const s=afStats(), a=D.alc||{}, per=a.perDay||0, cost=a.cost||0, kj=a.kj||450;
+  const drinksAvoided=s.afDays*per, money=drinksAvoided*cost, kjs=drinksAvoided*kj;
+  const next=AF_MILESTONES.find(m=>m[0]>s.since);
+  const maxD=90, pos=d=>Math.sqrt(Math.min(d/maxD,1))*100;   // sqrt scale so the early days have room
+  let h=`<div class="card" style="margin-top:16px">
+    <div class="row"><span class="eyebrow">Alcohol-free</span><button class="btn noprint" data-act="alcset">${alcOpen?"Close":"Settings"}</button></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:12px;align-items:end">
+      <div><div class="lcd">${String(s.since).padStart(2,"0")}</div><div class="mono muted" style="font-size:11px;margin-top:6px">day${s.since===1?"":"s"} since last drink${s.lastDrink?" ("+short(s.lastDrink)+")":""}</div></div>
+      <div><div class="big">${s.afDays}</div><div class="mono muted" style="font-size:11px">alcohol-free days in the plan${s.logged?" ("+s.logged+" logged)":""}</div></div>
+      ${per?`<div><div class="big">${drinksAvoided}</div><div class="mono muted" style="font-size:11px">standard drinks not had</div></div>
+      ${cost?`<div><div class="big">$${Math.round(money).toLocaleString()}</div><div class="mono muted" style="font-size:11px">kept in your pocket</div></div>`:""}
+      <div><div class="big">${Math.round(kjs/1000).toLocaleString()}k</div><div class="mono muted" style="font-size:11px">kJ skipped (about ${(kjs/37000).toFixed(1)} kg of fat's worth)</div></div>`
+      :`<div class="muted" style="font-size:13px;line-height:1.5">Open Settings and add your usual drinks a day and what they cost, to see money and kilojoules saved.</div>`}
+    </div>`;
+  if(alcOpen) h+=`<div class="grid noprint" style="grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
+      <label><div class="eyebrow" style="font-size:9px">Usual standard drinks a day, before</div><input id="al_per" class="field" inputmode="decimal" value="${per||""}"></label>
+      <label><div class="eyebrow" style="font-size:9px">Cost per drink ($)</div><input id="al_cost" class="field" inputmode="decimal" value="${cost||""}"></label>
+      <label><div class="eyebrow" style="font-size:9px">kJ per drink</div><input id="al_kj" class="field" inputmode="decimal" value="${kj}"></label>
+      <div class="muted" style="grid-column:span 3;font-size:12px">A standard drink is 10 g of alcohol, about 290 kJ from the alcohol alone. With the rest of the drink, 400 to 600 kJ is typical. Saved encrypted with your sync data.</div>
+      <button class="btn-primary" data-act="alcsave" style="grid-column:span 3">Save</button></div>`;
+  // timeline track
+  h+=`<div style="margin-top:22px;position:relative;height:64px" class="track">
+      <div style="position:absolute;left:0;right:0;top:20px;height:6px;border-radius:3px;background:${COL.grid}"></div>
+      <div style="position:absolute;left:0;width:${pos(s.since).toFixed(1)}%;top:20px;height:6px;border-radius:3px;background:linear-gradient(90deg,#0aac23,#338ced);box-shadow:0 0 10px #338ced66"></div>
+      ${AF_MILESTONES.map(m=>{const on=s.since>=m[0];return `<div style="position:absolute;left:${pos(m[0]).toFixed(1)}%;top:12px;transform:translateX(${m[0]>=90?"-85%":"-50%"});text-align:center">
+        <div style="width:22px;height:22px;border-radius:50%;margin:0 auto;border:2px solid ${on?"#338ced":COL.line};background:${on?"#338ced":COL.surface};
+          color:#fff;font-size:11px;line-height:18px;${on?"box-shadow:0 0 10px #338ced99":""}">${on?"✓":""}</div>
+        <div class="mono" style="font-size:10px;margin-top:6px;color:${on?COL.text:COL.muted};white-space:nowrap">${m[1]}</div></div>`}).join("")}
+    </div>
+    ${next?`<div class="mono muted" style="font-size:12px;margin-top:6px">Next: ${next[1]} in ${next[0]-s.since} day${next[0]-s.since===1?"":"s"}</div>`:""}
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:14px">
+    ${AF_MILESTONES.map(m=>{const on=s.since>=m[0];return `<div class="ms ${on?"on":""}">
+      <div class="row"><span class="mono" style="font-size:12px;color:${on?"#338ced":COL.muted}">${on?"✓ UNLOCKED":"🔒 in "+(m[0]-s.since)+"d"}</span><span class="mono muted" style="font-size:11px">${m[1]}</span></div>
+      <div style="font-size:14px;margin-top:6px;line-height:1.5;${on?"":"opacity:.55"}">${esc(m[2])}</div>
+      ${m[3]?`<div style="font-size:12px;margin-top:6px;line-height:1.45;color:${COL.warn}">${esc(m[3])}</div>`:""}
+      ${m[4]?`<a href="${m[4][1]}" target="_blank" rel="noopener" style="font-size:11px;display:inline-block;margin-top:6px">${esc(m[4][0])}</a>`:""}
+    </div>`}).join("")}
+    </div>
+    <div class="muted" style="font-size:11px;margin-top:10px">These are typical, modest effects, not promises. Everyone's different. The count restarts after a drink, but your alcohol-free day total never does.</div>
+  </div>`;
+  return h;
 }
 
 /* ---------- render ---------- */
@@ -453,6 +614,7 @@ function render(){
         <div style="font-size:24px;font-weight:600;margin-top:6px;line-height:1.3">${esc(headline())}</div>
         ${P?`<div class="muted" style="margin-top:8px;font-size:15px">This week: ${esc(FOCUS[Math.min(P.week,FOCUS.length)-1])}</div>
         <div class="mono muted" style="margin-top:10px;font-size:12px">Retest ${pretty(P.retest)}</div>`:""}
+        ${shiftLights()}
       </div></div>
     <div class="card c4">
       <div class="eyebrow">Wins</div>
@@ -468,15 +630,24 @@ function render(){
   const g14=collect(win(today,14),["f","b","a"]);
   const eA1c=g14.length>=5?(mean(g14)+2.59)/1.59:null;
   const bpS=bp7?(bp7.s<T.bp[0]&&bp7.d<T.bp[1]?{c:COL.good,l:"In target",i:"✓"}:bp7.s>=160||bp7.d>=100?{c:COL.crit,l:"High",i:"!"}:bp7.s<140&&bp7.d<90?{c:COL.warn,l:"Close",i:"~"}:{c:COL.serious,l:"Above target",i:"↑"}):{c:COL.muted,l:"No data",i:"·"};
-  const tile=(lab,val,unit,st,sub)=>`<div class="card tile"><div class="row"><span class="eyebrow">${lab}</span>${st?badge(st):""}</div>
-    <div class="v">${val}<span style="font-size:14px;color:var(--muted);font-weight:400"> ${unit}</span></div><div class="sub">${sub}</div></div>`;
-  h.push(`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-top:16px">
-    ${tile("Fasting · 7 days",f1(f7),"mmol/L",stat(f7,0,T.fast[1],10),"target 6–8 · "+cmpLab+" "+(delta(f7,fC,true)||"—"))}
-    ${tile("2h after meal · 7 days",f1(a7),"mmol/L",stat(a7,0,T.after[1],13),"target 6–10 · "+cmpLab+" "+(delta(a7,aC,true)||"—"))}
-    ${tile("Blood pressure · 7 days",bp7?bp7.s+"/"+bp7.d:"—","mmHg",bpS,"target under 130/80 · "+(bp7&&bpC?cmpLab+" "+delta(bp7.s,bpC.s,true)+" / "+delta(bp7.d,bpC.d,true):bp7?bp7.n+" readings":"no readings"))}
-    ${tile("Weight",wNow?wNow.v.toFixed(1):"—","kg",null,wNow&&goal?Math.max(wNow.v-goal,0).toFixed(1)+" kg to "+goal+" · "+(wl.length>1?(wl[0].v-wNow.v).toFixed(1)+" lost since "+short(wl[0].d):""):"set a goal in Stint")}
-    ${tile("Estimated HbA1c",eA1c?eA1c.toFixed(1):"—","%",null,eA1c?"rough guide from 14 days of finger-pricks":"needs 5+ readings in 14 days")}
-  </div>`);
+  const bpSt=(v,t,w,hi)=>v==null?{c:COL.muted,l:"No data",i:"·"}:v<t?{c:COL.good,l:"In target",i:"✓"}:v<w?{c:COL.warn,l:"Close",i:"~"}:v<hi?{c:COL.serious,l:"Above",i:"↑"}:{c:COL.crit,l:"High",i:"!"};
+  const wStart=wl.length?wl[0].v:null, wRef=(()=>{if(!P)return null;const b=wl.filter(p=>p.d<=P.st&&between(p.d,P.st)<=30);return b.length?b[b.length-1].v:(wl.find(p=>p.d>=P.st)||{}).v})();
+  const wMin=goal?Math.floor(goal-3):wNow?Math.floor(wNow-10):80, wMax=Math.ceil(Math.max(wStart||0,wNow?wNow.v+3:0,wMin+10)+1);
+  const vs=(now,then,unit)=>then==null||now==null?"":" · "+cmpLab+" "+delta(now,then,true,unit);
+  h.push(`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:16px">
+    ${gauge({label:"Fasting 7d",unit:"MMOL/L",min:2,max:20,step:2,value:f7,ghost:fC,zones:glucoseZones(8).map(z=>[z[0],Math.min(z[1],20),z[2]]),target:T.fast,status:stat(f7,0,T.fast[1],10),sub:"target 6–8"+vs(f7,fC)})}
+    ${gauge({label:"2h after meal 7d",unit:"MMOL/L",min:2,max:22,step:2,value:a7,ghost:aC,zones:[[2,4,COL.crit],[4,10,COL.good],[10,13,COL.warn],[13,18,COL.serious],[18,22,COL.crit]],target:T.after,status:stat(a7,0,T.after[1],13),sub:"target 6–10"+vs(a7,aC)})}
+    ${gauge({label:"BP systolic 7d",unit:"MMHG",min:90,max:190,step:10,fmt:v=>String(Math.round(v)),value:bp7?bp7.s:null,ghost:bpC?bpC.s:null,
+       zones:[[90,130,COL.good],[130,140,COL.warn],[140,160,COL.serious],[160,190,COL.crit]],status:bpSt(bp7&&bp7.s,130,140,160),sub:"target under 130"+(bp7&&bpC?vs(bp7.s,bpC.s,""):"")})}
+    ${gauge({label:"BP diastolic 7d",unit:"MMHG",min:50,max:120,step:10,fmt:v=>String(Math.round(v)),value:bp7?bp7.d:null,ghost:bpC?bpC.d:null,
+       zones:[[50,80,COL.good],[80,90,COL.warn],[90,100,COL.serious],[100,120,COL.crit]],status:bpSt(bp7&&bp7.d,80,90,100),sub:"target under 80"+(bp7&&bpC?vs(bp7.d,bpC.d,""):"")})}
+    ${gauge({label:"Weight",unit:"KG",min:wMin,max:wMax,step:Math.max(2,Math.round((wMax-wMin)/10/2)*2),fmt:v=>v.toFixed(1),value:wNow?wNow.v:null,ghost:wRef!=null&&wNow&&wRef!==wNow.v?wRef:null,
+       zones:goal?[[wMin,goal,COL.good,.9],[goal,goal+5,COL.good,.35]]:[],markers:[goal?{v:goal,l:"GOAL",c:COL.good}:null,wStart?{v:wStart,l:"START",c:COL.muted}:null].filter(Boolean),
+       sub:wNow&&goal?Math.max(wNow.v-goal,0).toFixed(1)+" kg to go · "+(wStart?(wStart-wNow.v).toFixed(1)+" lost":""):"set a goal in Stint"})}
+    ${gauge({label:"Est. HbA1c",unit:"%",min:4,max:14,step:1,value:eA1c,zones:[[4,7,COL.good],[7,8.5,COL.warn],[8.5,10.5,COL.serious],[10.5,14,COL.crit]],target:[4,7],
+       sub:eA1c?"rough guide from 14 days of finger-pricks":"needs 5+ readings in 14 days"})}
+  </div>
+  <div class="mono muted" style="font-size:11px;margin-top:6px">Orange needle = now · grey needle = ${cmpLab.replace("vs ","")} (weight: plan start) · green arc = target</div>`);
 
   /* recommendations */
   const recs=recommendations(), shown=showAllRecs?recs:recs.slice(0,5);
@@ -491,6 +662,8 @@ function render(){
       <div class="muted" style="font-size:13px;margin-top:6px;line-height:1.5">Next-morning fasting reading, split by what you did the day before. It needs at least 2 days on each side.</div>
       ${effectRows()}
     </div></div>`);
+
+  h.push(alcoholCard());
 
   /* glucose chart */
   const fPts=[],aPts=[],bPts=[],roll=[];
@@ -544,15 +717,15 @@ function render(){
 
   /* week table + bloods */
   h.push(`<div class="grid g12" style="margin-top:16px">
-    <div class="card c7"><div class="eyebrow">Week by week</div>${weekTable()}</div>
-    <div class="card c5"><div class="row"><span class="eyebrow">Bloods</span>
+    <div class="card c12"><div class="eyebrow">Week by week</div>${weekTable()}</div>
+    <div class="card c12"><div class="row"><span class="eyebrow">Bloods</span>
       <button class="btn noprint" data-act="labopen">${labOpen?"Close":"Add results"}</button></div>${labsPanel()}</div></div>`);
 
   h.push(`<div class="row noprint" style="margin-top:24px">
     <span class="mono muted" style="font-size:11px">Decrypted in this browser only. Nothing here is sent anywhere except your own encrypted sync file.</span>
     <button class="btn" data-act="print">Print summary for the GP</button></div>`);
   app.innerHTML=h.join("");
-  drawCharts();
+  drawCharts(); animateGauges();
 }
 
 function effectRows(){
@@ -589,16 +762,41 @@ function labsPanel(){
   const L=D.labs||[];
   let s="";
   if(L.length){
-    s+=`<table class="t" style="margin-top:8px"><tr><th>Test</th>${L.map(l=>`<th>${short(l.date)}</th>`).join("")}<th>Target</th></tr>
-      ${LAB_FIELDS.filter(f=>L.some(l=>typeof l[f[0]]==="number")).map(f=>`<tr><td style="font-family:inherit">${f[1]}</td>
+    const last=L[L.length-1], first=L.length>1?L[L.length-2]:L[0], two=L.length>1;
+    const GL={hba1c:[4,14,1,[[4,7,COL.good],[7,8.5,COL.warn],[8.5,10.5,COL.serious],[10.5,14,COL.crit]]],
+      fg:[2,20,2,glucoseZones(7).map(z=>[z[0],Math.min(z[1],20),z[2]])],
+      ldl:[0,7,1,[[0,2.5,COL.good],[2.5,3.5,COL.warn],[3.5,5,COL.serious],[5,7,COL.crit]]],
+      ggt:[0,250,50,[[0,50,COL.good],[50,100,COL.warn],[100,175,COL.serious],[175,250,COL.crit]]],
+      alt:[0,150,25,[[0,40,COL.good],[40,80,COL.warn],[80,120,COL.serious],[120,150,COL.crit]]],
+      ferritin:[0,1500,250,[[0,300,COL.good],[300,600,COL.warn],[600,1000,COL.serious],[1000,1500,COL.crit]]]};
+    const gs=Object.keys(GL).filter(k=>typeof last[k]==="number"||typeof first[k]==="number");
+    if(gs.length) s+=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px">${gs.map(k=>{
+      const f=LAB_FIELDS.find(x=>x[0]===k), g=GL[k], now=typeof last[k]==="number"?last[k]:null, was=two&&typeof first[k]==="number"?first[k]:null;
+      return gauge({label:f[1].replace(" (lab)","").replace(" cholesterol",""),unit:(f[2]||"").toUpperCase(),min:g[0],max:g[1],step:g[2],value:now,ghost:was,zones:g[3],
+        fmt:v=>v>=100?String(Math.round(v)):v.toFixed(1),sub:two?(was!=null?(was>=100?Math.round(was):was)+" ("+short(first.date)+") → ":"")+short(last.date):short(last.date)+" · retest pending"})}).join("")}</div>`;
+    s+=`<table class="t" style="margin-top:8px"><tr><th>Test</th>${L.map(l=>`<th>${short(l.date)}<br><span class="muted" style="font-size:9px">${l.date.slice(0,4)}</span>${labOpen?` <button class="btn" style="padding:0 5px" data-act="rmlab" data-d="${l.date}" title="Remove">×</button>`:""}</th>`).join("")}<th>Target</th></tr>
+      ${LAB_FIELDS.filter(f=>L.some(l=>typeof l[f[0]]==="number")).map(f=>`<tr class="labrow" data-act="labmarker" data-k="${f[0]}" style="cursor:pointer;${labMarker===f[0]?"background:#1D1630":""}"><td style="font-family:inherit">${f[1]}</td>
         ${L.map((l,i)=>{const v=l[f[0]];const prev=i?L[i-1][f[0]]:undefined;
-          return `<td>${typeof v==="number"?v:"—"}${typeof v==="number"&&typeof prev==="number"?" "+delta(v,prev,f[0]!=="egfr"):""}</td>`}).join("")}
+          return `<td>${typeof v==="number"?(v>=100?Math.round(v):v.toFixed(1)):"—"}${typeof v==="number"&&typeof prev==="number"?" "+delta(v,prev,!HIGHER_BETTER.includes(f[0])):""}</td>`}).join("")}
         <td class="muted">${f[4]}</td></tr>`).join("")}</table>`;
+    const mk=LAB_FIELDS.find(f=>f[0]===labMarker)||LAB_FIELDS[0];
+    const mp=L.filter(l=>typeof l[mk[0]]==="number").map(l=>({d:l.date,v:l[mk[0]]}));
+    if(mp.length){
+      const vals=mp.map(p=>p.v).concat([mk[3]]), lo=Math.min(...vals), hi=Math.max(...vals), pad=(hi-lo||1)*0.15;
+      const y0=Math.max(0,lo-pad), y1=hi+pad, st=Math.pow(10,Math.floor(Math.log10((y1-y0)/4||1)));
+      const ticks=[];for(let v=Math.ceil(y0/st)*st;v<=y1;v+=st*(((y1-y0)/st)>8?2:1))ticks.push(+v.toFixed(2));
+      const x0=mp[0].d, x1=mp.length>1?mp[mp.length-1].d:addDays(mp[0].d,30);
+      s+=`<div class="row" style="margin-top:16px"><span class="eyebrow">${esc(mk[1])} over time</span><span class="mono muted" style="font-size:11px">click a row to switch · target ${esc(mk[4])}</span></div>
+        ${lineChart("cl",{label:mk[1]+" over time",x:[x0,x1],y:[y0,y1],h:200,ticks,fmt:v=>v>=100?String(Math.round(v)):v.toFixed(1),
+          refs:[{v:mk[3],c:COL.good,l:"target "+mk[4]}],xYears:true,
+          series:[{name:mk[1],pts:mp,c:COL.s1,line:true,dots:true}]})}`;
+    }
     const base=L[0];
     if(base.hba1c) s+=`<div class="muted" style="font-size:13px;margin-top:10px;line-height:1.5">HbA1c averages about 3 months, so a retest shows a trend, not the finish line. Ask the GP what change they'd count as progress.</div>`;
   } else s+=`<div class="muted" style="font-size:14px;margin-top:10px">No results yet. Add your baseline bloods so the retest has something to compare against.</div>`;
   if(labOpen) s+=`<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
-    <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+    <div class="muted" style="font-size:12px;margin-bottom:10px">Add one set per collection date. Saving a date that already exists replaces that set.</div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
       <label><div class="eyebrow" style="font-size:9px">Date collected</div><input id="lb_date" type="date" class="field" value="${today}"></label>
       ${LAB_FIELDS.map(f=>`<label><div class="eyebrow" style="font-size:9px">${f[1]} ${f[2]?"("+f[2]+")":""}</div><input id="lb_${f[0]}" class="field" inputmode="decimal"></label>`).join("")}
     </div><button class="btn-primary" data-act="savelab" style="margin-top:12px">Save (encrypted)</button></div>`;
@@ -625,6 +823,13 @@ document.addEventListener("click",async e=>{
   else if(a==="allrecs"){showAllRecs=!showAllRecs;render()}
   else if(a==="labopen"){labOpen=!labOpen;render()}
   else if(a==="print"){window.print()}
+  else if(a==="labmarker"){labMarker=b.dataset.k;render()}
+  else if(a==="rmlab"){const d0=b.dataset.d;if(!confirm("Remove the bloods from "+pretty(d0)+" "+d0.slice(0,4)+"?"))return;
+    try{await saveData(d=>{d.labs=(d.labs||[]).filter(x=>x.date!==d0)},"Removed.")}catch(err){status=err.message;statusErr=true}render()}
+  else if(a==="alcset"){alcOpen=!alcOpen;render()}
+  else if(a==="alcsave"){const n=id=>{const v=parseFloat((document.getElementById(id).value||"").replace(",","."));return isNaN(v)?null:v};
+    const al={perDay:n("al_per"),cost:n("al_cost"),kj:n("al_kj")||450};
+    try{await saveData(d=>{d.alc=al},"Alcohol settings saved (encrypted).");alcOpen=false}catch(err){status=err.message;statusErr=true}render()}
   else if(a==="unlock"){
     if(busy) return; busy=true; status="Unlocking. Deriving the key takes a few seconds…"; statusErr=false;
     const r=document.getElementById("u_repo").value,t=document.getElementById("u_tok").value,p=document.getElementById("u_pass").value,m=document.getElementById("u_rem").checked;

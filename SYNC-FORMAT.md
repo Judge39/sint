@@ -30,7 +30,8 @@ Read the file with `GET https://api.github.com/repos/{owner}/{repo}/contents/sti
 | `start` | First day Stint was used (YYYY-MM-DD) |
 | `plan` | `{ retest, start, goalKg, baseKg, baseDate }` |
 | `days` | Map of `YYYY-MM-DD` → day record |
-| `labs` | Array of blood results `{ date, hba1c, fg, ldl, tc, tg, ggt, alt, ferritin, egfr }`, added from the dashboard |
+| `labs` | Array of blood result sets `{ date, hba1c, fg, ldl, tc, tg, hdl, ggt, alt, ast, ferritin, egfr, vitd }`, one per collection date, added from the dashboard |
+| `alc` | `{ perDay, cost, kj }` for the alcohol-free counter |
 | `medLabels`, `swaps`, `taper`, `claimed` | App settings |
 | `lastSave` | ms timestamp of the last local save |
 
