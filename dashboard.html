@@ -388,8 +388,9 @@ function wins(){
     const f1st=mean(collect(daysIn(P.st,addDays(P.st,6)),["f"])), fNow=mean(collect(win(today,7),["f"]));
     if(P.dayIn>7&&f1st!==null&&fNow!==null&&fNow<f1st) W.push("Fasting average is down "+(f1st-fNow).toFixed(1)+" since week 1 ("+f1(f1st)+" → "+f1(fNow)+").");
   }
-  const lab=(D.labs||[])[0], f14=mean(collect(win(today,14),["f"]));
-  if(lab&&lab.fg&&f14!==null&&f14<lab.fg) W.push("Your recent fasting average ("+f1(f14)+") is below the lab reading of "+lab.fg+" on "+short(lab.date)+".");
+  // compare with the most recent lab fasting glucose (labs are sorted oldest first)
+  const lab=(D.labs||[]).filter(l=>typeof l.fg==="number").pop(), f14=mean(collect(win(today,14),["f"]));
+  if(lab&&f14!==null&&f14<lab.fg) W.push("Your recent fasting average ("+f1(f14)+") is below your last lab fasting glucose of "+lab.fg+" ("+short(lab.date)+" "+lab.date.slice(0,4)+").");
   return W;
 }
 function headline(){
@@ -1002,7 +1003,7 @@ function labsPanel(){
     if(gs.length) s+=`<div class="grid ggrid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px">${gs.map(k=>{
       const f=LAB_FIELDS.find(x=>x[0]===k), g=GL[k], now=typeof last[k]==="number"?last[k]:null, was=two&&typeof first[k]==="number"?first[k]:null;
       return gauge({label:f[1].replace(" (lab)","").replace(" cholesterol",""),unit:(f[2]||"").toUpperCase(),min:g[0],max:g[1],step:g[2],value:now,ghost:was,zones:g[3],
-        fmt:v=>v>=100?String(Math.round(v)):v.toFixed(1),sub:two?(was!=null?(was>=100?Math.round(was):was)+" ("+short(first.date)+") → ":"")+short(last.date):short(last.date)+" · retest pending"})}).join("")}</div>`;
+        fmt:v=>v>=100?String(Math.round(v)):v.toFixed(1),sub:two?(was!=null?(was>=100?Math.round(was):was)+" ("+short(first.date)+" "+first.date.slice(2,4)+") → ":"")+short(last.date)+" "+last.date.slice(2,4):short(last.date)+" "+last.date.slice(0,4)+" · retest pending"})}).join("")}</div>`;
     s+=`<table class="t" style="margin-top:8px"><tr><th>Test</th>${L.map(l=>`<th>${short(l.date)}<br><span class="muted" style="font-size:9px">${l.date.slice(0,4)}</span>${labOpen?` <button class="btn" style="padding:0 5px" data-act="rmlab" data-d="${l.date}" title="Remove">×</button>`:""}</th>`).join("")}<th>Target</th></tr>
       ${LAB_FIELDS.filter(f=>L.some(l=>typeof l[f[0]]==="number")).map(f=>`<tr class="labrow" data-act="labmarker" data-k="${f[0]}" style="cursor:pointer;${labMarker===f[0]?"background:#1D1630":""}"><td style="font-family:inherit">${f[1]}</td>
         ${L.map((l,i)=>{const v=l[f[0]];const prev=i?L[i-1][f[0]]:undefined;
