@@ -44,6 +44,7 @@ Day record fields (all optional):
 | `wt` | Weight in kg |
 | `medsAM`, `medsPM`, `wegovy` | Doses taken (`wegovy` = the weekly injection) |
 | `drinks` | Standard drinks (0 = alcohol-free) |
+| `sleep` | Hours slept the night before (4 = 4 or less, 9 = 9 or more) |
 | `walk`, `food`, `teethAM`, `teethPM`, `swap`, `swapWhat`, `noise` | Habits |
 | `touched`, `_m` | Day was logged; ms timestamp of the last edit (used for merging) |
 

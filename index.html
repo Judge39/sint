@@ -59,7 +59,7 @@ input{font:inherit;}
 <script>
 /* ---------------- constants ---------------- */
 const KEY = "stint-data-v1";
-const VERSION = "3.2";
+const VERSION = "3.4";
 
 const C = {line:"#2C3340",purple:"#A17BFF",green:"#3FBF7F",amber:"#F5A524",red:"#E5484B",
            teal:"#3FB6C4",text:"#E8EAF0",muted:"#79839A",surface:"#1B202B"};
@@ -440,6 +440,7 @@ function render(){
     const sat=dayName(viewDate)==="Sat";
     const bpWeek=(()=>{let n=0;for(let i=0;i<7;i++){const x=S.days[addDays(viewDate,-i)];if(x&&x.bp)n++}return n})();
     const items=[];
+    items.push({l:"Sleep last night",s:typeof d.sleep==="number"?(d.sleep>=9?"9h+":d.sleep<=4?"4h or less":d.sleep+"h"):"hours",on:typeof d.sleep==="number",chips:[4,5,6,7,8,9]});
     items.push({l:"Fasting glucose",s:"before breakfast",on:gluOf(viewDate,["f"]).length>0,act:"goto",to:"glu",tag:"f"});
     items.push({l:"Morning meds",s:labels0().am,on:!!(d.medsAM??d.meds),act:"med",k:"medsAM"});
     if(P.week===1||d.bp||bpWeek<2||sat)
@@ -466,7 +467,13 @@ function render(){
       ${P.left>=0?`<div class="mt3" style="font-size:14px;line-height:1.5">${WEEKS[Math.min(P.week,WEEKS.length)-1]}</div>`:""}
       <div class="row mt4" style="align-items:baseline"><span class="eyebrow">${viewDate===today?"Today":short(viewDate)}</span>
         <span class="mono" style="font-size:12px;color:${done===items.length?C.green:C.muted}">${done}/${items.length}</span></div>
-      <div class="mt2">${items.map(i=>`<button data-act="${i.act}" ${i.k?`data-k="${i.k}"`:""} ${i.to?`data-to="${i.to}"`:""} ${i.tag?`data-tag="${i.tag}"`:""}
+      <div class="mt2">${items.map(i=>i.chips?`<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)">
+        <span style="width:22px;height:22px;flex:none;border-radius:4px;border:1px solid ${i.on?C.green:C.line};
+          background:${i.on?C.green+"33":"transparent"};display:flex;align-items:center;justify-content:center;color:${C.green};font-size:13px">${i.on?"✓":""}</span>
+        <span style="flex:1;font-size:15px;color:${i.on?C.muted:C.text}">${i.l}</span>
+        <span style="display:flex;gap:4px">${i.chips.map(n=>{const on=d.sleep===n;return `<button data-act="sleep" data-h="${n}" style="width:30px;height:30px;border-radius:4px;
+          font-family:var(--mono);font-size:12px;border:1px solid ${on?C.teal:C.line};background:${on?"#12262B":"var(--surfaceHi)"};color:${on?C.teal:C.muted}">${n===4?"≤4":n===9?"9+":n}</button>`}).join("")}</span>
+      </div>`:`<button data-act="${i.act}" ${i.k?`data-k="${i.k}"`:""} ${i.to?`data-to="${i.to}"`:""} ${i.tag?`data-tag="${i.tag}"`:""}
         style="width:100%;display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);text-align:left">
         <span style="width:22px;height:22px;flex:none;border-radius:4px;border:1px solid ${i.on?C.green:C.line};
           background:${i.on?C.green+"33":"transparent"};box-shadow:${i.on?glow(C.green,8):"none"};
@@ -1189,6 +1196,7 @@ document.addEventListener("click",e=>{
     if(v>30&&v<300) patch({wt:Math.round(v*10)/10});}
   else if(a==="rmwt") patch({wt:null});
   else if(a==="walk") patch({walk:!d.walk});
+  else if(a==="sleep"){const n=parseInt(b.dataset.h,10);patch({sleep:d.sleep===n?null:n});}
   else if(a==="af") patch({drinks:d.drinks===0?null:0});
   else if(a==="goto"){
     if(b.dataset.tag) gluTag=b.dataset.tag;

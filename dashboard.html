@@ -88,6 +88,27 @@ a{color:var(--purple)}
 .big{font-family:var(--mono);font-size:34px;font-weight:700;line-height:1.1}
 .ms{border:1px solid var(--line);border-radius:6px;padding:12px 14px;background:#161A23}
 .ms.on{border-color:#338ced66;background:#141C2A}
+.racegrid{display:grid;grid-template-columns:minmax(260px,5fr) 7fr;gap:18px;margin-top:10px;align-items:start}
+.sec{display:inline-flex;min-width:64px;justify-content:center;border:1px solid;border-radius:3px;padding:2px 6px;font-family:var(--mono);font-size:12px}
+.sec span{display:none}
+.laps td,.laps th{white-space:nowrap}
+.flag{display:inline-block;width:18px;height:12px;vertical-align:-1px;background:conic-gradient(#fff 25%,#111 0 50%,#fff 0 75%,#111 0) 0 0/6px 6px}
+.telread{margin-top:10px;background:#0E1117;border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.telgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.rmsg{display:flex;gap:12px;align-items:flex-start;padding:9px 0 9px 12px;border-left:3px solid;margin-top:6px;background:#151922;border-radius:0 4px 4px 0}
+@media (max-width:760px){
+  #app{padding:14px 10px 40px}.card{padding:14px}
+  .racegrid{grid-template-columns:1fr}
+  .hero{flex-direction:column;align-items:flex-start!important;gap:14px!important}
+  .tile .v,.big{font-size:26px}.lcd{font-size:40px}
+  table.t{font-size:12px}table.t td,table.t th{padding:6px 4px}
+  .rec .t1{font-size:15px}
+  .hm .lab{font-size:10px}.hm .cell{height:16px}
+  .topbar{flex-direction:column;align-items:flex-start!important}
+  .ggrid{grid-template-columns:1fr 1fr!important;gap:8px!important}
+  .gcard{padding:10px 8px}.gcard .sub{font-size:10px}
+  .mslab{display:none}
+}
 @media print{
   body{background:#fff;color:#000}.card{border-color:#ccc;background:#fff;break-inside:avoid}
   .noprint{display:none!important}
@@ -346,9 +367,10 @@ function recommendations(){
   return R.sort((a,b)=>a.pri-b.pri);
 }
 // next-morning fasting effect of a yes/no habit: diff = mean(after yes) - mean(after no)
-function effect(fn){
+function effect(fn,lag){
+  lag=lag==null?1:lag;
   const yes=[],no=[];Object.keys(days()).forEach(k=>{const v=fn(k);if(v===null||v===undefined)return;
-    const f=gl(addDays(k,1),["f"]);if(!f.length)return;(v?yes:no).push(mean(f))});
+    const f=gl(addDays(k,lag),["f"]);if(!f.length)return;(v?yes:no).push(mean(f))});
   if(yes.length<2||no.length<2) return null;
   return {diff:mean(yes)-mean(no),yes:mean(yes),no:mean(no),ny:yes.length,nn:no.length};
 }
@@ -563,7 +585,7 @@ function alcoholCard(){
       ${AF_MILESTONES.map(m=>{const on=s.since>=m[0];return `<div style="position:absolute;left:${pos(m[0]).toFixed(1)}%;top:12px;transform:translateX(${m[0]>=90?"-85%":"-50%"});text-align:center">
         <div style="width:22px;height:22px;border-radius:50%;margin:0 auto;border:2px solid ${on?"#338ced":COL.line};background:${on?"#338ced":COL.surface};
           color:#fff;font-size:11px;line-height:18px;${on?"box-shadow:0 0 10px #338ced99":""}">${on?"✓":""}</div>
-        <div class="mono" style="font-size:10px;margin-top:6px;color:${on?COL.text:COL.muted};white-space:nowrap">${m[1]}</div></div>`}).join("")}
+        <div class="mono mslab" style="font-size:10px;margin-top:6px;color:${on?COL.text:COL.muted};white-space:nowrap">${m[1]}</div></div>`}).join("")}
     </div>
     ${next?`<div class="mono muted" style="font-size:12px;margin-top:6px">Next: ${next[1]} in ${next[0]-s.since} day${next[0]-s.since===1?"":"s"}</div>`:""}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:14px">
@@ -579,11 +601,212 @@ function alcoholCard(){
   return h;
 }
 
+/* ---------- race weekend ---------- */
+const clamp=(v,a,b)=>Math.min(Math.max(v,a),b);
+const fmtLap=sec=>{const m=Math.floor(sec/60),s=sec-m*60;return m+":"+(s<10?"0":"")+s.toFixed(3)};
+function lapStats(){
+  const P=planInfo(); if(!P) return [];
+  const dd=days(), out=[];
+  for(let w=1;w<=P.weeks;w++){
+    const a=addDays(P.st,(w-1)*7), b=addDays(a,Math.min(6,between(a,P.retest)));
+    const ds=daysIn(a,b).filter(k=>k<=today);
+    const L={w,a,b,ds,future:!ds.length,live:a<=today&&today<=b,corners:[]};
+    daysIn(a,b).forEach(k=>{if(k.slice(5)==="12-25")L.corners.push("Christmas");if(k.slice(5)==="01-01")L.corners.push("New Year")});
+    if(ds.length){
+      const f=mean(collect(ds,["f"])); L.s1=f==null?null:clamp(100-(f-8)/8*100,0,100);
+      const bp=bpAvg(ds); L.s2=bp?clamp(100-Math.max((bp.s-130)/40,(bp.d-80)/20,0)*100,0,100):null;
+      const hs=ds.filter(k=>dd[k]&&dd[k].touched).map(k=>{const x=dd[k];
+        return (medsOk(x)/2+(x.walk?1:0)+(x.drinks===0?1:0)+(gl(k,["f"]).length?1:0))/4});
+      L.s3=hs.length?mean(hs)*100*(hs.length/ds.length*0.5+0.5):null;   // unlogged days count against habits, gently
+      const sc=[L.s1,L.s2,L.s3].filter(v=>v!=null); L.score=sc.length?mean(sc):null;
+      L.t=[L.s1,L.s2,L.s3].map(v=>v==null?null:28+(100-v)*0.12);
+      L.time=L.score==null?null:85+(100-L.score)*0.35;
+    }
+    out.push(L);
+  }
+  // sector colours, F1 style: purple = best so far, green = better than last lap, yellow = slower
+  for(let i=0;i<3;i++){const done=out.filter(l=>l.t&&l.t[i]!=null);const best=Math.min(...done.map(l=>l.t[i]));
+    out.forEach((l,j)=>{if(!l.t||l.t[i]==null)return;const prev=out.slice(0,j).reverse().find(p=>p.t&&p.t[i]!=null);
+      l.c=l.c||[];l.c[i]=l.t[i]===best&&done.length>1?"#A17BFF":!prev||l.t[i]<=prev.t[i]?"#0aac23":"#fbb315"})}
+  return out;
+}
+const TRACK="M90 210 L430 210 C505 210 545 180 545 130 C545 85 515 60 470 60 L400 60 C360 60 340 92 305 112 C268 133 222 128 196 100 C168 70 150 40 108 40 C62 40 45 80 45 125 L45 165 C45 192 62 210 90 210 Z";
+function raceCard(){
+  const P=planInfo(); if(!P) return "";
+  const laps=lapStats(), cur=laps.find(l=>l.live)||laps[laps.length-1];
+  const done=P.left<=0, lapFrac=done?1:((P.dayIn-1)-(cur.w-1)*7)/7;
+  const best=Math.min(...laps.filter(l=>l.time!=null&&!l.live).map(l=>l.time));
+  const sec=(l,i,lab)=>`<div class="sec" style="border-color:${l.c&&l.c[i]?l.c[i]:"#2C3340"};${l.c&&l.c[i]?"background:"+l.c[i]+"22":""}">
+     <span>${lab}</span><b>${l.t&&l.t[i]!=null?l.t[i].toFixed(3):"—"}</b></div>`;
+  return `<div class="card" style="margin-top:16px">
+  <div class="row"><span class="eyebrow">Race weekend</span><span class="mono muted" style="font-size:11px">7 laps · lap = plan week · lower lap time = better week</span></div>
+  <div class="racegrid">
+    <div style="position:relative">
+      <svg viewBox="0 0 600 250" style="width:100%;display:block" id="trackSvg">
+        <path d="${TRACK}" fill="none" stroke="#2A303C" stroke-width="22" stroke-linejoin="round"/>
+        <path d="${TRACK}" fill="none" stroke="#3A4252" stroke-width="2" stroke-dasharray="8 10"/>
+        <path id="trackDone" d="${TRACK}" fill="none" stroke="url(#trk)" stroke-width="6" stroke-linecap="round" pathLength="1000" stroke-dasharray="${(lapFrac*1000).toFixed(0)} 1000"/>
+        <defs><linearGradient id="trk"><stop offset="0" stop-color="#0aac23"/><stop offset="1" stop-color="#338ced"/></linearGradient>
+          <pattern id="chk" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#fff"/><rect x="4" y="4" width="4" height="4" fill="#fff"/><rect x="4" width="4" height="4" fill="#111"/><rect y="4" width="4" height="4" fill="#111"/></pattern></defs>
+        <rect x="86" y="196" width="8" height="28" fill="url(#chk)"/>
+        <text x="74" y="244" fill="#79839A" font-size="11" font-family="ui-monospace,monospace">START / FINISH</text>
+        <text x="300" y="168" text-anchor="middle" fill="#E8EAF0" font-size="40" font-weight="700" font-family="ui-monospace,monospace">${done?"FINISH":"LAP "+cur.w}<tspan fill="#79839A" font-size="20">${done?"":"/"+laps.length}</tspan></text>
+        <text x="300" y="190" text-anchor="middle" fill="#79839A" font-size="12" font-family="ui-monospace,monospace">${done?"chequered flag":P.left+" days to the flag · "+pretty(P.retest)}</text>
+        <g id="car"><circle r="9" fill="#FF5A36" stroke="#fff" stroke-width="2" style="filter:drop-shadow(0 0 6px #FF5A36)"/></g>
+      </svg>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="t laps"><tr><th>Lap</th><th>S1 Sugar</th><th>S2 BP</th><th>S3 Habits</th><th>Lap time</th><th>Gap</th></tr>
+      ${laps.map(l=>`<tr style="${l.live?"background:#1D1630":""}${l.future?";opacity:.45":""}">
+        <td>${l.w} <span class="muted">${short(l.a)}</span>${l.live?` <span class="badge" style="color:#FF5A36;border-color:#FF5A3666">LIVE</span>`:""}${l.corners.map(c=>` <span class="badge" style="color:#fbb315;border-color:#fbb31566" title="Tricky corner">⚠ ${c}</span>`).join("")}</td>
+        <td>${sec(l,0,"")}</td><td>${sec(l,1,"")}</td><td>${sec(l,2,"")}</td>
+        <td><b class="mono">${l.time!=null?fmtLap(l.time):l.future?"—":"no time"}</b></td>
+        <td class="muted">${l.time!=null&&isFinite(best)&&!l.live?(l.time===best?"PB":"+"+(l.time-best).toFixed(3)):""}</td></tr>`).join("")}
+      <tr><td colspan="6" style="text-align:left"><span class="flag"></span> <b>Chequered flag</b> <span class="muted">· retest ${pretty(P.retest)}</span></td></tr>
+      </table>
+      <div class="legend"><span><i class="dot" style="background:#A17BFF;border-radius:2px"></i>best sector so far</span><span><i class="dot" style="background:#0aac23;border-radius:2px"></i>faster than last lap</span><span><i class="dot" style="background:#fbb315;border-radius:2px"></i>slower than last lap</span></div>
+      <div class="muted" style="font-size:11px;margin-top:6px">Sugar scores the weekly fasting average (8 or under is full marks). BP scores the average against 130/80. Habits scores meds, the walk, alcohol-free days and fasting checks. It's a game layer: the GP looks at the real numbers.</div>
+    </div>
+  </div></div>`;
+}
+function placeCar(){
+  const svg=document.getElementById("trackSvg"); if(!svg) return;
+  const p=svg.querySelector("#trackDone"), car=svg.querySelector("#car"); const P=planInfo(); if(!P) return;
+  const laps=lapStats(), cur=laps.find(l=>l.live)||laps[laps.length-1];
+  const frac=P.left<=0?0:((P.dayIn-1)-(cur.w-1)*7)/7;
+  const L=p.getTotalLength(), pt=p.getPointAtLength(L*frac);
+  car.setAttribute("transform",`translate(${pt.x},${pt.y})`);
+}
+
+/* ---------- telemetry ---------- */
+let telDay=null;
+function telemetryCard(){
+  return `<div class="card" style="margin-top:16px"><div class="row"><span class="eyebrow">Telemetry</span>
+    <span class="mono muted" style="font-size:11px">drag across the traces · sleep is the night before that morning</span></div>
+    <div id="tel" style="margin-top:10px;position:relative;touch-action:pan-y"></div>
+    <div id="telRead" class="telread"></div></div>`;
+}
+function drawTelemetry(){
+  const el=document.getElementById("tel"); if(!el) return;
+  const dd=days(), [x0,x1r]=domain(), x1=x1r>today?today:x1r;
+  const W=el.clientWidth||700, ml=58, mr=10, iw=W-ml-mr, span=Math.max(between(x0,x1),1);
+  const X=ds=>ml+between(x0,ds)/span*iw;
+  const lanes=[{k:"g",lab:"GLUCOSE",h:96,y:[3,18],ref:[[6,8]],line:10},{k:"b",lab:"BP",h:84,y:[60,180],line:130,line2:80},
+    {k:"s",lab:"SLEEP",h:52,y:[0,10],line:7},{k:"h",lab:"HABITS",h:52}];
+  let y=4; lanes.forEach(l=>{l.top=y;y+=l.h+12});
+  const H=y+18;
+  const Y=(l,v)=>l.top+l.h-(clamp(v,l.y[0],l.y[1])-l.y[0])/(l.y[1]-l.y[0])*l.h;
+  const ks=daysIn(x0,x1);
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;width:100%;touch-action:pan-y;cursor:ew-resize" id="telSvg">`;
+  lanes.forEach(l=>{
+    s+=`<rect x="${ml}" y="${l.top}" width="${iw}" height="${l.h}" fill="#151922" rx="3"/>
+      <text x="${ml+6}" y="${l.top+12}" fill="#5D6679" font-size="9" letter-spacing="1.5" font-family="ui-monospace,monospace">${l.lab}</text>`;
+    if(l.ref) l.ref.forEach(r=>s+=`<rect x="${ml}" y="${Y(l,r[1])}" width="${iw}" height="${Y(l,r[0])-Y(l,r[1])}" fill="${COL.good}" opacity=".12"/>`);
+    [l.line,l.line2].filter(v=>v!=null).forEach(v=>s+=`<line x1="${ml}" x2="${ml+iw}" y1="${Y(l,v)}" y2="${Y(l,v)}" stroke="${COL.good}" stroke-dasharray="3 4" opacity=".5"/>
+      <text x="${ml-4}" y="${Y(l,v)+3}" fill="#79839A" font-size="9" text-anchor="end" font-family="ui-monospace,monospace">${v}</text>`);
+  });
+  const path=(l,pts,c,w)=>pts.length>1?`<path d="${pts.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+" "+Y(l,p[1]).toFixed(1)).join(" ")}" fill="none" stroke="${c}" stroke-width="${w||2}" stroke-linejoin="round"/>`:"";
+  const g=lanes[0], b=lanes[1], sl=lanes[2], hb=lanes[3];
+  const fP=ks.filter(k=>gl(k,["f"]).length).map(k=>[k,mean(gl(k,["f"]))]);
+  s+=path(g,fP,COL.s1)+fP.map(p=>`<circle cx="${X(p[0])}" cy="${Y(g,p[1])}" r="3.5" fill="${COL.s1}"/>`).join("");
+  ks.forEach(k=>gl(k,["a"]).forEach(v=>s+=`<circle cx="${X(k)}" cy="${Y(g,v)}" r="3.5" fill="${COL.s2}"/>`));
+  const sP=ks.filter(k=>dd[k]&&dd[k].bp).map(k=>[k,dd[k].bp[0]]), dP=ks.filter(k=>dd[k]&&dd[k].bp).map(k=>[k,dd[k].bp[1]]);
+  s+=path(b,sP,COL.s1)+path(b,dP,COL.s2);
+  const bw=Math.max(2,Math.min(14,iw/(span+1)*0.6));
+  ks.forEach(k=>{const v=dd[k]&&dd[k].sleep;if(typeof v!=="number")return;
+    s+=`<rect x="${X(k)-bw/2}" y="${Y(sl,v)}" width="${bw}" height="${sl.top+sl.h-Y(sl,v)}" rx="2" fill="${v<6?COL.warn:COL.s3}"/>`});
+  const hr=[["meds",x=>medsOk(x)===2],["walk",x=>!!x.walk],["alc-free",x=>x.drinks===0]];
+  hr.forEach((r,i)=>{const yy=hb.top+18+i*11;
+    s+=`<text x="${ml-4}" y="${yy+3}" fill="#79839A" font-size="9" text-anchor="end" font-family="ui-monospace,monospace">${r[0]}</text>`;
+    ks.forEach(k=>{const x=dd[k];if(!x||!x.touched)return;const on=r[1](x);
+      s+=`<circle cx="${X(k)}" cy="${yy}" r="${on?4:3}" fill="${on?COL.good:"none"}" stroke="${on?COL.good:(r[0]==="alc-free"&&x.drinks>0?COL.serious:"#454D5E")}" stroke-width="1.5"/>`})});
+  const step=Math.max(1,Math.ceil(span/(W<500?4:7)));
+  for(let i=0;i<=span;i+=step){const ds=addDays(x0,i);s+=`<text x="${X(ds)}" y="${H-4}" fill="#79839A" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">${short(ds)}</text>`}
+  s+=`<line id="telCur" x1="0" x2="0" y1="0" y2="${H-16}" stroke="#FF5A36" stroke-width="1.5"/></svg>`;
+  el.innerHTML=s;
+  const svg=el.querySelector("svg"), cur=el.querySelector("#telCur");
+  const set=ds=>{telDay=ds;cur.setAttribute("x1",X(ds));cur.setAttribute("x2",X(ds));telReadout(ds)};
+  const fromEv=ev=>{const r=svg.getBoundingClientRect();const i=Math.round((ev.clientX-r.left-ml)/iw*span);return addDays(x0,clamp(i,0,span))};
+  let drag=false;
+  svg.addEventListener("pointerdown",ev=>{drag=true;set(fromEv(ev))});
+  svg.addEventListener("pointermove",ev=>{if(drag||ev.pointerType==="mouse")set(fromEv(ev))});
+  window.addEventListener("pointerup",()=>drag=false);
+  const last=[...ks].reverse().find(k=>dd[k]&&dd[k].touched)||x1;
+  set(telDay&&telDay>=x0&&telDay<=x1?telDay:last);
+}
+function telReadout(ds){
+  const el=document.getElementById("telRead"); if(!el) return;
+  const dd=days(), x=dd[ds]||{}, y=dd[addDays(ds,-1)]||{};
+  const items=[];
+  const f=gl(ds,["f"]), a=gl(ds,["a"]);
+  items.push(["Fasting",f.length?f.map(f1).join(", "):"—"]);
+  items.push(["2h after",a.length?a.map(f1).join(", "):"—"]);
+  items.push(["BP",x.bp?x.bp[0]+"/"+x.bp[1]:"—"]);
+  items.push(["Slept (night before)",typeof x.sleep==="number"?(x.sleep>=9?"9h+":x.sleep<=4?"4h or less":x.sleep+"h"):"—"]);
+  items.push(["Day before",[y.touched?(y.walk?"walked":"no walk"):null,typeof y.drinks==="number"?(y.drinks?y.drinks+" drinks":"alcohol-free"):null,y.touched?(medsOk(y)+"/2 meds"):null].filter(Boolean).join(" · ")||"not logged"]);
+  el.textContent="";
+  const h=document.createElement("div");h.className="mono";h.style.cssText="color:#FF5A36;font-size:12px;margin-bottom:6px";h.textContent=pretty(ds).toUpperCase();el.appendChild(h);
+  const g=document.createElement("div");g.className="telgrid";
+  items.forEach(([k,v])=>{const c=document.createElement("div");const kk=document.createElement("div");kk.className="eyebrow";kk.style.fontSize="9px";kk.textContent=k;
+    const vv=document.createElement("div");vv.className="mono";vv.style.fontSize="15px";vv.style.marginTop="2px";vv.textContent=v;c.append(kk,vv);g.appendChild(c)});
+  el.appendChild(g);
+}
+
+/* ---------- pit wall radio ---------- */
+function radio(){
+  const R=[], dd=days(), P=planInfo();
+  const say=(lvl,msg)=>R.push({lvl,msg});
+  const fd=k=>{const f=gl(k,["f"]);return f.length?mean(f):null};
+  const f0=fd(today), f1_=fd(addDays(today,-1)), f2=fd(addDays(today,-2)), f3=fd(addDays(today,-3));
+  // safety first
+  if([0,1,2].every(i=>{const f=gl(addDays(today,-i),["f"]);return f.length&&Math.max(...f)>15}))
+    say("box","Box box. Fasting over 15 three mornings running. Call the GP today or tomorrow.");
+  if(collect(win(today,2),["f","b","a","o"]).some(v=>v<4)) say("box","Red flag. A reading under 4. Sugar now, recheck in 15 minutes, and let the GP know.");
+  const bk=Object.keys(dd).filter(k=>dd[k].bp&&between(k,today)<=7).sort().slice(-2);
+  if(bk.length===2&&bk.every(k=>dd[k].bp[0]>=180||dd[k].bp[1]>=120)) say("box","Red flag. BP 180/120 or higher. Headache, chest pain or vision changes: go to ED now.");
+  else if(bk.length===2&&bk.every(k=>dd[k].bp[0]>=160||dd[k].bp[1]>=100)) say("box","Box box. BP 160/100 or higher twice. Call the GP.");
+  // trends
+  if(f0!=null&&f1_!=null&&f2!=null&&f0>f1_&&f1_>f2) say("warn","Box box. Fasting trending up 3 days ("+[f2,f1_,f0].map(f1).join(" → ")+"). Check meds, alcohol and late carbs.");
+  else if(f1_!=null&&f2!=null&&f3!=null&&f1_>f2&&f2>f3&&f0==null) say("warn","Fasting trending up 3 days. Get a reading this morning so we can see where we are.");
+  if(f0!=null&&f1_!=null&&f2!=null&&f0<f1_&&f1_<f2) say("good","Good pace. Fasting down 3 days running. Keep it on track.");
+  const lastF=Object.keys(dd).filter(k=>gl(k,["f"]).length).sort().pop();
+  if(!lastF||between(lastF,today)>=2) say("info","Radio check. No fasting reading for "+(lastF?between(lastF,today)+" days":"a while")+". Meter by your morning meds.");
+  const y=dd[addDays(today,-1)]||{};
+  if(typeof y.drinks==="number"&&y.drinks>0) say("warn","Yellow flag. "+y.drinks+" drink"+(y.drinks>1?"s":"")+" logged yesterday. Reset today: water and zero-alc.");
+  if(y.touched&&medsOk(y)<2) say("info","Missed a med tick yesterday. Back on plan today as normal. If you're unsure, ask the pharmacist.");
+  const t=dd[today]||{};
+  if(typeof t.sleep==="number"&&t.sleep<6) say("info","Short night ("+(t.sleep<=4?"4h or less":t.sleep+"h")+"). Fasting can run higher after poor sleep. Don't chase it, just stick to the plan.");
+  const walks=[1,2,3].every(i=>(dd[addDays(today,-i)]||{}).walk);
+  if(walks) say("good","Purple sector. Three walks after dinner in a row.");
+  const inj=Object.keys(dd).filter(k=>dd[k].wegovy).sort().pop();
+  if(inj&&between(inj,today)>7) say("warn","Weekly injection overdue. Last logged "+short(inj)+".");
+  else if(inj&&between(inj,today)===7&&!t.wegovy) say("info","Weekly injection due today.");
+  if(pd(today).getDay()===6&&typeof t.wt!=="number") say("info","Weigh-in day. Before breakfast, same scale.");
+  const af=afStats(); const ms=AF_MILESTONES.find(m=>m[0]===af.since);
+  if(ms) say("good","Milestone unlocked: "+ms[1]+" alcohol-free. "+ms[2].split(". ")[0]+".");
+  if(P){
+    if(P.left>0&&P.left<=7) say("info","Final lap. "+P.left+" day"+(P.left>1?"s":"")+" to the flag. Hold steady, nothing new.");
+    if(P.left===0) say("good","Chequered flag. Retest day. You did the laps.");
+    const xm=["12-25","01-01"].map(md=>{const yr=today.slice(5)>md?(+today.slice(0,4)+1):+today.slice(0,4);return yr+"-"+md}).map(d=>({d,n:between(today,d)})).filter(o=>o.n>0&&o.n<=5);
+    xm.forEach(o=>say("warn","Tricky corner ahead: "+(o.d.endsWith("12-25")?"Christmas":"New Year")+" in "+o.n+" day"+(o.n>1?"s":"")+". Have your zero-alcohol drink ready."));
+  }
+  if(!R.length) say("good","All quiet on the pit wall. Keep pushing.");
+  const ord={box:0,warn:1,good:2,info:3}; return R.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);
+}
+function radioCard(){
+  const R=radio(), C={box:"#dc3c3d",warn:"#fbb315",good:"#0aac23",info:"#338ced"}, L={box:"BOX",warn:"CAUTION",good:"GOOD",info:"INFO"};
+  return `<div class="card radio" style="margin-top:16px"><div class="row"><span class="eyebrow">Pit wall radio</span><span class="mono muted" style="font-size:11px">${R.length} message${R.length>1?"s":""}</span></div>
+    <div style="margin-top:8px">${R.slice(0,6).map(r=>`<div class="rmsg" style="border-left-color:${C[r.lvl]}">
+      <span class="badge" style="color:${C[r.lvl]};border-color:${C[r.lvl]}66;min-width:72px;justify-content:center">${L[r.lvl]}</span>
+      <span class="mono" style="font-size:13px;line-height:1.5">${esc(r.msg)}</span></div>`).join("")}</div>
+    <div class="muted" style="font-size:11px;margin-top:6px">Engineer's notes from your data. Medication changes are always the GP's call.</div></div>`;
+}
+
 /* ---------- render ---------- */
 function render(){
   const app=document.getElementById("app"); const h=[];
   for(const k in charts) delete charts[k];
-  h.push(`<div class="row noprint" style="margin-bottom:18px">
+  h.push(`<div class="row noprint topbar" style="margin-bottom:18px">
     <div><div class="eyebrow">Stint</div><div style="font-size:22px;font-weight:600;margin-top:2px">45-day dashboard</div></div>
     <div class="row" style="justify-content:flex-end;flex-wrap:wrap">
       ${D?`<span class="mono muted" style="font-size:12px">${esc(source)}</span>
@@ -602,7 +825,7 @@ function render(){
   const pct=P?Math.min(Math.max((P.dayIn-1)/P.total,0),1):0;
   const R=46,Cc=2*Math.PI*R;
   h.push(`<div class="grid g12">
-    <div class="card c8" style="display:flex;gap:28px;align-items:center;padding:24px">
+    <div class="card c8 hero" style="display:flex;gap:28px;align-items:center;padding:24px">
       <svg width="120" height="120" viewBox="0 0 120 120" style="flex:none" aria-label="plan progress">
         <circle cx="60" cy="60" r="${R}" fill="none" stroke="${COL.grid}" stroke-width="10"/>
         <circle cx="60" cy="60" r="${R}" fill="none" stroke="${COL.purple}" stroke-width="10" stroke-linecap="round"
@@ -622,6 +845,8 @@ function render(){
         :`<div class="muted" style="font-size:14px">Your wins show up here as the data comes in.</div>`})()}</div>
     </div></div>`);
 
+  h.push(radioCard());
+
   /* KPI tiles */
   const f7=mean(collect(w7,["f"])), fC=mean(collect(cmpDays,["f"]));
   const a7=mean(collect(w7,["a"])), aC=mean(collect(cmpDays,["a"]));
@@ -634,7 +859,7 @@ function render(){
   const wStart=wl.length?wl[0].v:null, wRef=(()=>{if(!P)return null;const b=wl.filter(p=>p.d<=P.st&&between(p.d,P.st)<=30);return b.length?b[b.length-1].v:(wl.find(p=>p.d>=P.st)||{}).v})();
   const wMin=goal?Math.floor(goal-3):wNow?Math.floor(wNow-10):80, wMax=Math.ceil(Math.max(wStart||0,wNow?wNow.v+3:0,wMin+10)+1);
   const vs=(now,then,unit)=>then==null||now==null?"":" · "+cmpLab+" "+delta(now,then,true,unit);
-  h.push(`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:16px">
+  h.push(`<div class="grid ggrid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:16px">
     ${gauge({label:"Fasting 7d",unit:"MMOL/L",min:2,max:20,step:2,value:f7,ghost:fC,zones:glucoseZones(8).map(z=>[z[0],Math.min(z[1],20),z[2]]),target:T.fast,status:stat(f7,0,T.fast[1],10),sub:"target 6–8"+vs(f7,fC)})}
     ${gauge({label:"2h after meal 7d",unit:"MMOL/L",min:2,max:22,step:2,value:a7,ghost:aC,zones:[[2,4,COL.crit],[4,10,COL.good],[10,13,COL.warn],[13,18,COL.serious],[18,22,COL.crit]],target:T.after,status:stat(a7,0,T.after[1],13),sub:"target 6–10"+vs(a7,aC)})}
     ${gauge({label:"BP systolic 7d",unit:"MMHG",min:90,max:190,step:10,fmt:v=>String(Math.round(v)),value:bp7?bp7.s:null,ghost:bpC?bpC.s:null,
@@ -648,6 +873,9 @@ function render(){
        sub:eA1c?"rough guide from 14 days of finger-pricks":"needs 5+ readings in 14 days"})}
   </div>
   <div class="mono muted" style="font-size:11px;margin-top:6px">Orange needle = now · grey needle = ${cmpLab.replace("vs ","")} (weight: plan start) · green arc = target</div>`);
+
+  h.push(raceCard());
+  h.push(telemetryCard());
 
   /* recommendations */
   const recs=recommendations(), shown=showAllRecs?recs:recs.slice(0,5);
@@ -705,7 +933,7 @@ function render(){
   const hd=daysIn(x0,today<x1?today:x1);
   const rows=[["Morning meds",k=>dd[k]?!!(dd[k].medsAM??dd[k].meds):null],["Night meds",k=>dd[k]?!!(dd[k].medsPM??dd[k].meds):null],
     ["Walk after dinner",k=>dd[k]?!!dd[k].walk:null],["Alcohol-free",k=>dd[k]&&typeof dd[k].drinks==="number"?dd[k].drinks===0:null],
-    ["Fasting logged",k=>gl(k,["f"]).length>0],["BP logged",k=>!!(dd[k]&&dd[k].bp)]];
+    ["Fasting logged",k=>gl(k,["f"]).length>0],["Slept 7h+",k=>dd[k]&&typeof dd[k].sleep==="number"?dd[k].sleep>=7:null],["BP logged",k=>!!(dd[k]&&dd[k].bp)]];
   h.push(`<div class="card" style="margin-top:16px"><div class="row"><span class="eyebrow">Habits, day by day</span>
     <span class="legend" style="margin:0"><span><i class="dot" style="background:${COL.good};border-radius:2px"></i>done</span><span><i class="dot" style="background:${COL.grid};border-radius:2px"></i>not logged / not done</span></span></div>
     <div class="hm" style="grid-template-columns:auto repeat(${hd.length},1fr) auto;margin-top:12px">
@@ -725,14 +953,15 @@ function render(){
     <span class="mono muted" style="font-size:11px">Decrypted in this browser only. Nothing here is sent anywhere except your own encrypted sync file.</span>
     <button class="btn" data-act="print">Print summary for the GP</button></div>`);
   app.innerHTML=h.join("");
-  drawCharts(); animateGauges();
+  drawCharts(); animateGauges(); placeCar(); drawTelemetry();
 }
 
 function effectRows(){
   const dd=days();
   const rows=[["Walked after dinner",effect(k=>dd[k]&&dd[k].touched?!!dd[k].walk:null),"walked","didn't"],
     ["Alcohol-free",effect(k=>dd[k]&&typeof dd[k].drinks==="number"?dd[k].drinks===0:null),"alcohol-free","drank"],
-    ["Both meds taken",effect(k=>dd[k]&&dd[k].touched?medsOk(dd[k])===2:null),"both taken","missed one"]];
+    ["Both meds taken",effect(k=>dd[k]&&dd[k].touched?medsOk(dd[k])===2:null),"both taken","missed one"],
+    ["Slept 7 hours or more",effect(k=>dd[k]&&typeof dd[k].sleep==="number"?dd[k].sleep>=7:null,0),"7h+","under 7h"]];
   const max=Math.max(12,...rows.filter(r=>r[1]).map(r=>Math.max(r[1].yes,r[1].no)));
   return rows.map(([lab,e,ya,na])=>`<div style="padding:12px 0;border-top:1px solid var(--line)">
     <div class="row"><span style="font-size:14px">${lab}</span>
@@ -770,7 +999,7 @@ function labsPanel(){
       alt:[0,150,25,[[0,40,COL.good],[40,80,COL.warn],[80,120,COL.serious],[120,150,COL.crit]]],
       ferritin:[0,1500,250,[[0,300,COL.good],[300,600,COL.warn],[600,1000,COL.serious],[1000,1500,COL.crit]]]};
     const gs=Object.keys(GL).filter(k=>typeof last[k]==="number"||typeof first[k]==="number");
-    if(gs.length) s+=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px">${gs.map(k=>{
+    if(gs.length) s+=`<div class="grid ggrid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px">${gs.map(k=>{
       const f=LAB_FIELDS.find(x=>x[0]===k), g=GL[k], now=typeof last[k]==="number"?last[k]:null, was=two&&typeof first[k]==="number"?first[k]:null;
       return gauge({label:f[1].replace(" (lab)","").replace(" cholesterol",""),unit:(f[2]||"").toUpperCase(),min:g[0],max:g[1],step:g[2],value:now,ghost:was,zones:g[3],
         fmt:v=>v>=100?String(Math.round(v)):v.toFixed(1),sub:two?(was!=null?(was>=100?Math.round(was):was)+" ("+short(first.date)+") → ":"")+short(last.date):short(last.date)+" · retest pending"})}).join("")}</div>`;
@@ -849,7 +1078,7 @@ document.addEventListener("pointerover",e=>{const c=e.target.closest("[data-tip]
   if(!c){if(!e.target.closest(".chart"))tip.style.display="none";return}
   tip.textContent=c.dataset.tip;tip.style.display="block";
   const r=c.getBoundingClientRect();tip.style.left=Math.min(r.left+window.scrollX,window.innerWidth-tip.offsetWidth-10)+"px";tip.style.top=(r.bottom+window.scrollY+6)+"px";});
-let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(drawCharts,120)});
+let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{drawCharts();drawTelemetry()},120)});
 window.addEventListener("focus",()=>{if(D&&cfg&&!busy)load()});
 render(); load();
 </script>
