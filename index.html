@@ -59,7 +59,7 @@ input{font:inherit;}
 <script>
 /* ---------------- constants ---------------- */
 const KEY = "stint-data-v1";
-const VERSION = "3.5";
+const VERSION = "3.6";
 
 const C = {line:"#2C3340",purple:"#A17BFF",green:"#3FBF7F",amber:"#F5A524",red:"#E5484B",
            teal:"#3FB6C4",text:"#E8EAF0",muted:"#79839A",surface:"#1B202B"};
@@ -224,6 +224,7 @@ let gluTag=null;
 // default type for the next reading: fasting first thing if none yet, otherwise 2h after
 const gluDefault=glu=>!glu.some(r=>r.k==="f")&&new Date().getHours()<11?"f":"a";
 const GLU_ORDER=["f","b","a","o"];
+const sortGlu=g=>g.slice().sort((a,b)=>(a.t||"99")<(b.t||"99")?-1:(a.t||"99")>(b.t||"99")?1:0);   // by time, untimed last
 const GLU_T={f:[6,8],b:[6,8],a:[6,10],o:[4,10]};
 const gluCol=(v,k)=>{const t=GLU_T[k]||GLU_T.o;
   return v<4?"#E5484B":v<=t[1]?"#3FBF7F":v<=t[1]+3?"#F5A524":v<15?"#E88437":"#E5484B"};
@@ -692,8 +693,11 @@ function render(){
       <span class="mono" style="font-size:10px;color:var(--muted)">mmol/L</span></div>
     <div class="mono mt2" style="font-size:10px;color:var(--muted)">target: fasting / before meal 6–8 · 2h after a meal 6–10${glu.length?" · tap a type to change it":""}</div>
     ${glu.length?`<div class="mt3">${glu.map((r,i)=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--line)">
-      <button class="mono" data-act="retag" data-i="${i}" title="Tap to change the type"
-        style="font-size:11px;color:var(--muted);text-align:left;padding:4px 0">${r.t?r.t+" · ":""}<span style="border-bottom:1px dashed var(--muted)">${tagName(r.k)}</span> ↻</button>
+      <span style="display:flex;align-items:center;gap:8px">
+        <input type="time" class="gtime mono" data-i="${i}" value="${r.t||""}" title="Change the time"
+          style="background:transparent;border:none;border-bottom:1px dashed var(--muted);color:var(--muted);font-size:11px;padding:2px 0;width:96px;color-scheme:dark">
+        <button class="mono" data-act="retag" data-i="${i}" title="Tap to change the type"
+          style="font-size:11px;color:var(--muted);text-align:left;padding:4px 0"><span style="border-bottom:1px dashed var(--muted)">${tagName(r.k)}</span> ↻</button></span>
       <span style="display:flex;align-items:center;gap:6px">
         <span class="mono" style="font-size:20px;color:${gluCol(r.v,r.k)};text-shadow:${tglow(gluCol(r.v,r.k),8)}">${r.v.toFixed(1)}</span>
         <button class="mono" data-act="rmglu" data-i="${i}" style="font-size:15px;color:var(--muted);padding:0 8px">×</button></span></div>`).join("")}</div>`:""}
@@ -703,6 +707,7 @@ function render(){
         font-size:12px;color:${on?C.teal:C.muted}">${l}</button>`}).join("")}</div>
     <div class="mt2" style="display:flex;gap:8px">
       <input id="glu" class="field" inputmode="decimal" placeholder="${tagName(tag)}" style="flex:1">
+      <input id="gluT" class="field" type="time" title="Time (leave blank for now)" style="width:104px;font-size:14px;color-scheme:dark">
       <button class="mono" data-act="logglu" style="height:44px;padding:0 16px;background:var(--surfaceHi);
         border:1px solid var(--line);border-radius:4px;font-size:11px;letter-spacing:.12em">ADD</button></div>`);
   // trend across the plan (or the last 14 days with no plan)
@@ -1223,10 +1228,11 @@ document.addEventListener("click",e=>{
     const v=parseFloat(document.getElementById("glu").value.replace(",","."));
     if(!(v>=1&&v<=35)) return;
     const n=new Date();
-    const t=viewDate===today?String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0"):"";
+    const tIn=document.getElementById("gluT").value;   // optional; blank = now (or no time on a past day)
+    const t=tIn||(viewDate===today?String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0"):"");
     const k=gluTag||gluDefault(d.glu||[]);   // same default the buttons show
     gluTag=null;
-    patch({glu:(d.glu||[]).concat([{v:Math.round(v*10)/10,k,t}])});}
+    patch({glu:sortGlu((d.glu||[]).concat([{v:Math.round(v*10)/10,k,t}]))});}
   else if(a==="retag"){const g=(d.glu||[]).slice(),i=parseInt(b.dataset.i,10);
     g[i]=Object.assign({},g[i],{k:GLU_ORDER[(GLU_ORDER.indexOf(g[i].k)+1)%GLU_ORDER.length]});patch({glu:g});}
   else if(a==="rmglu"){const g=(d.glu||[]).slice();g.splice(parseInt(b.dataset.i,10),1);patch({glu:g});}
@@ -1267,6 +1273,11 @@ document.addEventListener("click",e=>{
 });
 
 document.addEventListener("change",e=>{
+  if(e.target.classList&&e.target.classList.contains("gtime")){
+    const g=(day().glu||[]).slice(), i=parseInt(e.target.dataset.i,10);
+    if(g[i]){g[i]=Object.assign({},g[i],{t:e.target.value||""});patch({glu:sortGlu(g)})}
+    return;
+  }
   if(e.target.id==="restorefile" && e.target.files && e.target.files[0]){
     const r=new FileReader();
     r.onload=()=>stage(String(r.result));
