@@ -95,6 +95,8 @@ a{color:var(--purple)}
 .flag{display:inline-block;width:18px;height:12px;vertical-align:-1px;background:conic-gradient(#fff 25%,#111 0 50%,#fff 0 75%,#111 0) 0 0/6px 6px}
 .telread{margin-top:10px;background:#0E1117;border:1px solid var(--line);border-radius:6px;padding:10px 12px}
 .telgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.quote{margin-top:12px;padding:12px 14px;border-radius:6px;background:linear-gradient(90deg,#1D1630,#151922);font-size:17px;font-style:italic;line-height:1.4}
+.quote span{font-style:normal;font-size:12px;color:var(--muted);font-family:var(--mono)}
 .rmsg{display:flex;gap:12px;align-items:flex-start;padding:9px 0 9px 12px;border-left:3px solid;margin-top:6px;background:#151922;border-radius:0 4px 4px 0}
 @media (max-width:760px){
   #app{padding:14px 10px 40px}.card{padding:14px}
@@ -791,15 +793,56 @@ function radio(){
     const xm=["12-25","01-01"].map(md=>{const yr=today.slice(5)>md?(+today.slice(0,4)+1):+today.slice(0,4);return yr+"-"+md}).map(d=>({d,n:between(today,d)})).filter(o=>o.n>0&&o.n<=5);
     xm.forEach(o=>say("warn","Tricky corner ahead: "+(o.d.endsWith("12-25")?"Christmas":"New Year")+" in "+o.n+" day"+(o.n>1?"s":"")+". Have your zero-alcohol drink ready."));
   }
-  if(!R.length) say("good","All quiet on the pit wall. Keep pushing.");
-  const ord={box:0,warn:1,good:2,info:3}; return R.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);
+  // one motivational call from the engineer, after the data messages
+  say("team",R.some(r=>r.lvl==="box")?"Box call first. Make that call, then we go again. Nothing else on the plan changes.":teamTalk());
+  const ord={box:0,warn:1,good:2,info:3,team:4}; return R.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);
+}
+/* motivation: picked by date so it changes daily but stays put while you look */
+const dayNum=()=>Math.floor(pd(today).getTime()/86400000);
+const pick=(arr,salt)=>arr[(dayNum()*7+(salt||0))%arr.length];
+const QUOTES=[
+ ["If not now, when?","Hillel"],
+ ["To finish first, first you have to finish.",""],
+ ["Slow is smooth, smooth is fast.",""],
+ ["You can't win the race in the first corner, but you can lose it there.",""],
+ ["The best time to plant a tree was 20 years ago. The second best time is now.","Proverb"],
+ ["Fall seven times, stand up eight.","Japanese proverb"],
+ ["Consistency beats intensity.",""],
+ ["Done is better than perfect.",""],
+ ["It always seems impossible until it's done.",""],
+ ["Small steps every day add up to a big result.",""],
+ ["Don't count the days. Make the days count.",""],
+ ["One lap at a time.",""],
+ ["You don't have to be extreme. Just consistent.",""],
+ ["The pain of discipline is lighter than the pain of regret.",""],
+ ["Look where you want to go, not at the wall.",""]];
+function teamTalk(){
+  const P=planInfo(), dd=days(), x=dd[today]||{}, af=afStats();
+  const done=[gl(today,["f"]).length>0,medsOk(x)===2,!!x.walk,x.drinks===0].filter(Boolean).length;
+  const ctx=[];
+  if(done>=4) ctx.push("Mega lap today. Everything ticked. That's how races are won.");
+  if(af.since>=3) ctx.push(af.since+" days dry. Car feels good, the pace is coming.");
+  if(P&&P.left>0&&P.left<=7) ctx.push("Final stint. Bring it home clean. No heroics.");
+  if(P&&P.week===1) ctx.push("Out lap. Build the tyres up, find your rhythm. No need to push yet.");
+  if(P&&P.dayIn>7&&P.dayIn<=P.total/2) ctx.push("Lap "+P.week+". Head down, hit your marks. We're on the right strategy.");
+  if(P&&P.dayIn>P.total/2&&P.left>7) ctx.push("Past half distance. The gap to the flag is "+P.left+" days. Manage the race.");
+  const gen=["Copy, we're watching the data. You keep doing the work.",
+    "Every reading you log is telemetry for the GP. Keep feeding it.",
+    "Hit your marks today. That's the whole job.",
+    "Nobody wins a race in one lap. Today just needs to be a tidy one.",
+    "Strategy's set. Just execute.",
+    "You're faster than you were last week. Keep it on the black stuff.",
+    "Clean air ahead. Push when it's easy, look after it when it's hard."];
+  return ctx.length&&dayNum()%3!==2?pick(ctx,1):pick(gen,2);
 }
 function radioCard(){
-  const R=radio(), C={box:"#dc3c3d",warn:"#fbb315",good:"#0aac23",info:"#338ced"}, L={box:"BOX",warn:"CAUTION",good:"GOOD",info:"INFO"};
+  const R=radio(), C={box:"#dc3c3d",warn:"#fbb315",good:"#0aac23",info:"#338ced",team:"#A17BFF"}, L={box:"BOX",warn:"CAUTION",good:"GOOD",info:"INFO",team:"TEAM"};
+  const q=pick(QUOTES,3);
   return `<div class="card radio" style="margin-top:16px"><div class="row"><span class="eyebrow">Pit wall radio</span><span class="mono muted" style="font-size:11px">${R.length} message${R.length>1?"s":""}</span></div>
-    <div style="margin-top:8px">${R.slice(0,6).map(r=>`<div class="rmsg" style="border-left-color:${C[r.lvl]}">
+    <div style="margin-top:8px">${R.filter(r=>r.lvl!=="team").slice(0,6).concat(R.filter(r=>r.lvl==="team")).map(r=>`<div class="rmsg" style="border-left-color:${C[r.lvl]}">
       <span class="badge" style="color:${C[r.lvl]};border-color:${C[r.lvl]}66;min-width:72px;justify-content:center">${L[r.lvl]}</span>
       <span class="mono" style="font-size:13px;line-height:1.5">${esc(r.msg)}</span></div>`).join("")}</div>
+    <div class="quote">“${esc(q[0])}”${q[1]?`<span> · ${esc(q[1])}</span>`:""}</div>
     <div class="muted" style="font-size:11px;margin-top:6px">Engineer's notes from your data. Medication changes are always the GP's call.</div></div>`;
 }
 
