@@ -346,9 +346,12 @@ function safety(){
   const bk=Object.keys(S.days).filter(k=>S.days[k].bp&&between(k,today)<=7).sort();
   const last=bk.length?S.days[bk[bk.length-1]].bp:null;
   if(last&&(last[0]>=180||last[1]>=120))
-    out.push({c:C.red,t:"Very high BP",m:"180/120 or higher. With a headache, chest pain or vision changes, go to ED now. Otherwise recheck in 5 minutes and call the GP today."});
-  else if(bk.slice(-2).length===2&&bk.slice(-2).every(k=>S.days[k].bp[0]>=160||S.days[k].bp[1]>=100))
-    out.push({c:C.amber,t:"Call the GP",m:"BP 160/100 or higher on repeat readings. Call the GP today or tomorrow."});
+    out.push({c:C.red,t:"Very high BP",m:"180/120 or higher. With a headache, chest pain or vision changes, go to ED now. Otherwise sit quietly, recheck in 5 minutes, and get seen today if it stays that high."});
+  else{const av=ks=>{const v=ks.map(k=>S.days[k]&&S.days[k].bp).filter(Boolean);return v.length>=2?[v.reduce((a,b)=>a+b[0],0)/v.length,v.reduce((a,b)=>a+b[1],0)/v.length]:null};
+    const wk=o=>{const a=[];for(let i=o;i<o+7;i++)a.push(addDays(today,-i));return a};
+    const n=av(wk(0)),p=av(wk(7));
+    if(n&&p&&(n[0]-p[0]>=15||n[1]-p[1]>=10))
+      out.push({c:C.amber,t:"BP up on last week",m:"7-day average "+Math.round(n[0])+"/"+Math.round(n[1])+" vs "+Math.round(p[0])+"/"+Math.round(p[1])+". Check meds were taken, and alcohol, salt and sleep."});}
   return out;
 }
 

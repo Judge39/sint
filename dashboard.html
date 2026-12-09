@@ -235,6 +235,9 @@ function planInfo(){
 const gl=(ds,ks)=>((days()[ds]||{}).glu||[]).filter(r=>ks.includes(r.k)).map(r=>r.v);
 function win(endDs,n){const a=[];for(let i=n-1;i>=0;i--)a.push(addDays(endDs,-i));return a}
 const collect=(ds,ks)=>{const a=[];ds.forEach(k=>a.push(...gl(k,ks)));return a};
+/* this week's BP average clearly above last week's: +15 systolic or +10 diastolic, 2+ readings each */
+function bpWorse(){const now=bpAvg(win(today,7)),prev=bpAvg(win(addDays(today,-7),7));
+  return now&&prev&&now.n>=2&&prev.n>=2&&(now.s-prev.s>=15||now.d-prev.d>=10)?{now,prev}:null}
 function bpAvg(ds){const s=[],d=[];ds.forEach(k=>{const x=days()[k];if(x&&x.bp){s.push(x.bp[0]);d.push(x.bp[1])}});
   return s.length?{s:Math.round(mean(s)),d:Math.round(mean(d)),n:s.length}:null}
 function weights(){
@@ -293,8 +296,10 @@ function recommendations(){
   const lows=collect(win(today,3),["f","b","a","o"]).filter(v=>v<4);
   if(lows.length) add(0,"You've had a reading under 4","A low reading in the last 3 days ("+lows.map(f1).join(", ")+").","If it's under 4: eat something sugary, recheck in 15 minutes. Mention it to the GP, since your meds may need a look.");
   const bk=Object.keys(dd).filter(k=>dd[k].bp&&between(k,today)<=7).sort();
-  if(bk.slice(-2).length===2&&bk.slice(-2).every(k=>dd[k].bp[0]>=160||dd[k].bp[1]>=100))
-    add(0,"Call the GP about BP","Your last two BP readings were 160/100 or higher.","The plan says call within a day or so. Go to ED instead if you have a headache, chest pain or vision changes.");
+  if(bk.slice(-2).length===2&&bk.slice(-2).every(k=>dd[k].bp[0]>=180||dd[k].bp[1]>=120))
+    add(0,"BP red flag","Your last two BP readings were 180/120 or higher.","With a headache, chest pain, vision changes or confusion, go to ED now. Otherwise sit quietly, recheck in 5 minutes, and get seen today if it stays that high.");
+  const bw=bpWorse();
+  if(bw) add(0,"BP is clearly worse than last week","7-day average "+bw.now.s+"/"+bw.now.d+", up from "+bw.prev.s+"/"+bw.prev.d+".","Check the morning meds were taken, and look at alcohol, salt and sleep this week. Keep measuring the same way.");
 
   // logging gaps
   const lastF=Object.keys(dd).filter(k=>gl(k,["f"]).length).sort().pop();
@@ -346,8 +351,8 @@ function recommendations(){
   if(!bpW||bpW.n<2) add(3,"Measure BP twice this week",bpW?"1 reading this week.":"No readings this week.","Sit for 5 minutes first, then take two readings a minute apart. Stint averages them.");
   else if(P&&P.dayIn>14){const b1=bpAvg(wk1);
     if(bpW.s>=135||bpW.d>=85){
-      add(3,"Write your home BP down for the GP","7-day average "+bpW.s+"/"+bpW.d+(b1?" (week 1: "+b1.s+"/"+b1.d+")":"")+". The target is under 130/80.",
-        "Ask whether your BP medication needs a review. Don't change it yourself. Less alcohol and less salt help too.");
+      add(3,"BP: keep chipping at it","7-day average "+bpW.s+"/"+bpW.d+(b1?" (week 1: "+b1.s+"/"+b1.d+")":"")+". The target is under 130/80.",
+        "The levers you control: alcohol-free days, less salt, the walk, sleep. Stint keeps the record for the retest.");
     }}
 
   // weight
@@ -767,7 +772,8 @@ function radio(){
   if(collect(win(today,2),["f","b","a","o"]).some(v=>v<4)) say("box","Red flag. A reading under 4. Sugar now, recheck in 15 minutes, and let the GP know.");
   const bk=Object.keys(dd).filter(k=>dd[k].bp&&between(k,today)<=7).sort().slice(-2);
   if(bk.length===2&&bk.every(k=>dd[k].bp[0]>=180||dd[k].bp[1]>=120)) say("box","Red flag. BP 180/120 or higher. Headache, chest pain or vision changes: go to ED now.");
-  else if(bk.length===2&&bk.every(k=>dd[k].bp[0]>=160||dd[k].bp[1]>=100)) say("box","Box box. BP 160/100 or higher twice. Call the GP.");
+  const bw=bpWorse();
+  if(bw) say("box","Box box. BP clearly up on last week ("+bw.prev.s+"/"+bw.prev.d+" → "+bw.now.s+"/"+bw.now.d+"). Check meds were taken, and alcohol, salt and sleep.");
   // trends
   if(f0!=null&&f1_!=null&&f2!=null&&f0>f1_&&f1_>f2) say("warn","Box box. Fasting trending up 3 days ("+[f2,f1_,f0].map(f1).join(" → ")+"). Check meds, alcohol and late carbs.");
   else if(f1_!=null&&f2!=null&&f3!=null&&f1_>f2&&f2>f3&&f0==null) say("warn","Fasting trending up 3 days. Get a reading this morning so we can see where we are.");
@@ -794,7 +800,7 @@ function radio(){
     xm.forEach(o=>say("warn","Tricky corner ahead: "+(o.d.endsWith("12-25")?"Christmas":"New Year")+" in "+o.n+" day"+(o.n>1?"s":"")+". Have your zero-alcohol drink ready."));
   }
   // one motivational call from the engineer, after the data messages
-  say("team",R.some(r=>r.lvl==="box")?"Box call first. Make that call, then we go again. Nothing else on the plan changes.":teamTalk());
+  say("team",teamTalk());
   const ord={box:0,warn:1,good:2,info:3,team:4}; return R.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);
 }
 /* motivation: picked by date so it changes daily but stays put while you look */
