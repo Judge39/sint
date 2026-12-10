@@ -381,6 +381,17 @@ function effect(fn,lag){
   if(yes.length<2||no.length<2) return null;
   return {diff:mean(yes)-mean(no),yes:mean(yes),no:mean(no),ny:yes.length,nn:no.length};
 }
+/* readings that carry a note, newest first (also prints for the GP) */
+function gluNotes(){
+  const dd=days(), out=[], tn={f:"Fasting",b:"Before meal",a:"2h after",o:"Other"};
+  Object.keys(dd).sort().reverse().forEach(k=>((dd[k].glu)||[]).forEach(r=>{if(r.n&&r.n.trim())out.push({k,r})}));
+  if(!out.length) return "";
+  return `<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px"><div class="eyebrow" style="font-size:10px">Reading notes</div>
+    ${out.slice(0,12).map(({k,r})=>`<div style="display:flex;gap:10px;font-size:12px;margin-top:6px;align-items:baseline">
+      <span class="mono muted" style="width:120px;flex:none">${pretty(k)}${r.t?" "+r.t:""}</span>
+      <span class="mono" style="width:90px;flex:none">${f1(r.v)} <span class="muted">${tn[r.k]||""}</span></span>
+      <span class="muted">${esc(r.n)}</span></div>`).join("")}</div>`;
+}
 /* how often you did it, current streak, and fasting after the days you did */
 function habitStats(fn,lag){
   lag=lag==null?1:lag;
@@ -474,7 +485,8 @@ function drawOne(el,o){
       const k=document.createElement("span");k.className="k";k.style.background=se.c;
       const v=document.createElement("span");v.className="val";v.textContent=(o.fmt||f1)(p.v)+(p.t?"  "+p.t:"");
       const n=document.createElement("span");n.className="muted";n.textContent=se.name;
-      row.append(k,v,n);tip.appendChild(row);})});
+      row.append(k,v,n);tip.appendChild(row);
+      if(p.n){const nt=document.createElement("div");nt.className="muted";nt.style.cssText="font-size:11px;margin:1px 0 0 20px;max-width:240px";nt.textContent="“"+p.n+"”";tip.appendChild(nt)}})});
     if(!any){const e=document.createElement("div");e.className="muted";e.textContent="No readings";tip.appendChild(e)}
     tip.style.display="block";
     const tx=Math.min(ev.clientX+14,window.innerWidth-tip.offsetWidth-10);
@@ -955,7 +967,7 @@ function render(){
 
   /* glucose chart */
   const fPts=[],aPts=[],bPts=[],roll=[];
-  Object.keys(dd).sort().forEach(k=>((dd[k].glu)||[]).forEach(r=>{const p={d:k,v:r.v,t:r.t};(r.k==="f"?fPts:r.k==="a"?aPts:r.k==="b"?bPts:[]).push(p)}));
+  Object.keys(dd).sort().forEach(k=>((dd[k].glu)||[]).forEach(r=>{const p={d:k,v:r.v,t:r.t,n:r.n};(r.k==="f"?fPts:r.k==="a"?aPts:r.k==="b"?bPts:[]).push(p)}));
   daysIn(x0,today<x1?today:x1).forEach(k=>{const v=mean(collect(win(k,7),["f"]));if(v!==null)roll.push({d:k,v})});
   const gAll=fPts.concat(aPts,bPts).map(p=>p.v);
   h.push(`<div class="card" style="margin-top:16px"><div class="row"><span class="eyebrow">Blood sugar</span>
@@ -965,7 +977,8 @@ function render(){
       series:[{name:"Fasting 7-day avg",pts:roll,c:COL.s1,line:true,op:.55},
         {name:"Fasting",pts:fPts,c:COL.s1,dots:true},{name:"Before meal",pts:bPts,c:COL.s3,dots:true},{name:"2h after",pts:aPts,c:COL.s2,dots:true}]})}
     <div class="legend"><span><i class="dot" style="background:${COL.s1}"></i>Fasting</span><span><i style="background:${COL.s1};opacity:.55"></i>Fasting 7-day average</span>
-      <span><i class="dot" style="background:${COL.s3}"></i>Before meal</span><span><i class="dot" style="background:${COL.s2}"></i>2h after meal</span></div></div>`);
+      <span><i class="dot" style="background:${COL.s3}"></i>Before meal</span><span><i class="dot" style="background:${COL.s2}"></i>2h after meal</span></div>
+    ${gluNotes()}</div>`);
 
   /* BP + weight */
   const sP=[],dP=[];Object.keys(dd).sort().forEach(k=>{if(dd[k].bp){sP.push({d:k,v:dd[k].bp[0]});dP.push({d:k,v:dd[k].bp[1]})}});

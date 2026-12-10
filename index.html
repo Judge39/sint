@@ -303,6 +303,7 @@ function sectorColor(ds){
   const g=am+pm+(on?1:0)+(d.swap?1:0)+(d.teethAM?1:0)+(d.teethPM?1:0)+(d.food?1:0);
   return g>=7?C.purple:g>=5?C.green:g>=3?C.amber:C.red;
 }
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function patch(f){
   S.days[viewDate]=Object.assign({},day(),f,{touched:true,_m:Date.now()});
   save(); render();
@@ -703,7 +704,9 @@ function render(){
           style="font-size:11px;color:var(--muted);text-align:left;padding:4px 0"><span style="border-bottom:1px dashed var(--muted)">${tagName(r.k)}</span> ↻</button></span>
       <span style="display:flex;align-items:center;gap:6px">
         <span class="mono" style="font-size:20px;color:${gluCol(r.v,r.k)};text-shadow:${tglow(gluCol(r.v,r.k),8)}">${r.v.toFixed(1)}</span>
-        <button class="mono" data-act="rmglu" data-i="${i}" style="font-size:15px;color:var(--muted);padding:0 8px">×</button></span></div>`).join("")}</div>`:""}
+        <button class="mono" data-act="rmglu" data-i="${i}" style="font-size:15px;color:var(--muted);padding:0 8px">×</button></span></div>
+      <input class="gnote" data-i="${i}" maxlength="80" value="${esc(r.n||"")}" placeholder="+ note" aria-label="Note for this reading"
+        style="display:block;width:100%;box-sizing:border-box;margin:-4px 0 4px;background:transparent;border:none;color:var(--muted);font-size:12px;padding:2px 0;font-family:inherit">`).join("")}</div>`:""}
     <div class="mt3" style="display:flex;gap:6px">${gluTags.map(([k,l])=>{const on=tag===k;
       return `<button data-act="glutag" data-k="${k}" style="flex:1;height:36px;border-radius:4px;
         border:1px solid ${on?C.teal:C.line};background:${on?"#12262B":"var(--surface)"};
@@ -1290,6 +1293,12 @@ document.addEventListener("change",e=>{
 });
 
 document.addEventListener("input",e=>{
+  if(e.target.classList&&e.target.classList.contains("gnote")){
+    const d=day(), g=(d.glu||[]).slice(), i=parseInt(e.target.dataset.i,10);
+    if(g[i]){const n=e.target.value.slice(0,80), x=Object.assign({},g[i]);if(n.trim())x.n=n;else delete x.n;g[i]=x;
+      S.days[viewDate]=Object.assign({},d,{glu:g,touched:true,_m:Date.now()});save();}
+    return;
+  }
   if(e.target.id==="drinks"){
     const v=e.target.value.replace(/\D/g,"").slice(0,2);
     e.target.value=v;

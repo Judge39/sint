@@ -39,7 +39,7 @@ Day record fields (all optional):
 
 | Field | Meaning |
 |---|---|
-| `glu` | Array of `{ v: mmol/L, k: "f" fasting / "b" before meal / "a" 2h after / "o" other, t: "HH:MM" }` |
+| `glu` | Array of `{ v: mmol/L, k: "f" fasting / "b" before meal / "a" 2h after / "o" other, t: "HH:MM", n?: optional short note (80 chars max) }` |
 | `bp`, `bpR` | `bp` = `[sys, dia]` average of the readings in `bpR` |
 | `wt` | Weight in kg |
 | `medsAM`, `medsPM`, `wegovy` | Doses taken (`wegovy` = the weekly injection) |
