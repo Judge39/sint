@@ -381,6 +381,16 @@ function effect(fn,lag){
   if(yes.length<2||no.length<2) return null;
   return {diff:mean(yes)-mean(no),yes:mean(yes),no:mean(no),ny:yes.length,nn:no.length};
 }
+/* how often you did it, current streak, and fasting after the days you did */
+function habitStats(fn,lag){
+  lag=lag==null?1:lag;
+  // today only counts once it's done: the day isn't over yet
+  const ks=Object.keys(days()).sort().filter(k=>k<today||(k===today&&fn(k)===true)), did=ks.filter(k=>fn(k)===true), not=ks.filter(k=>fn(k)===false);
+  let streak=0, d=fn(today)===true?today:addDays(today,-1);
+  while(fn(d)===true){streak++;d=addDays(d,-1)}
+  const morn=did.map(k=>{const f=gl(addDays(k,lag),["f"]);return f.length?{k,v:mean(f)}:null}).filter(Boolean);
+  return {did:did.length,not:not.length,streak,morn,avg:morn.length?mean(morn.map(m=>m.v)):null};
+}
 
 /* ---------- wins (motivation) ---------- */
 function wins(){
@@ -937,7 +947,7 @@ function render(){
       ${recs.length>5?`<button class="btn" data-act="allrecs" style="margin-top:8px">${showAllRecs?"Show fewer":"Show all "+recs.length}</button>`:""}
     </div>
     <div class="card c5"><div class="eyebrow">What helps you</div>
-      <div class="muted" style="font-size:13px;margin-top:6px;line-height:1.5">Next-morning fasting reading, split by what you did the day before. It needs at least 2 days on each side.</div>
+      <div class="muted" style="font-size:13px;margin-top:6px;line-height:1.5">How often you do each one, and your fasting reading after. Once there are a couple of days without it, it also compares did vs didn't.</div>
       ${effectRows()}
     </div></div>`);
 
@@ -1008,19 +1018,34 @@ function render(){
 
 function effectRows(){
   const dd=days();
-  const rows=[["Walked after dinner",effect(k=>dd[k]&&dd[k].touched?!!dd[k].walk:null),"walked","didn't"],
-    ["Alcohol-free",effect(k=>dd[k]&&typeof dd[k].drinks==="number"?dd[k].drinks===0:null),"alcohol-free","drank"],
-    ["Both meds taken",effect(k=>dd[k]&&dd[k].touched?medsOk(dd[k])===2:null),"both taken","missed one"],
-    ["Slept 7 hours or more",effect(k=>dd[k]&&typeof dd[k].sleep==="number"?dd[k].sleep>=7:null,0),"7h+","under 7h"]];
-  const max=Math.max(12,...rows.filter(r=>r[1]).map(r=>Math.max(r[1].yes,r[1].no)));
-  return rows.map(([lab,e,ya,na])=>`<div style="padding:12px 0;border-top:1px solid var(--line)">
-    <div class="row"><span style="font-size:14px">${lab}</span>
-      ${e?`<span class="mono" style="font-size:13px;color:${e.diff<0?COL.good:COL.muted}">${e.diff<0?"↓ "+Math.abs(e.diff).toFixed(1)+" lower":"no benefit yet"}</span>`:`<span class="mono muted" style="font-size:12px">not enough days yet</span>`}</div>
-    ${e?[[ya,e.yes,e.ny,COL.s1],[na,e.no,e.nn,COL.muted]].map(([l,v,n,c])=>`<div style="display:flex;align-items:center;gap:10px;margin-top:6px">
+  const rows=[["Walked after dinner",k=>dd[k]&&dd[k].touched?!!dd[k].walk:null,1,"walked","didn't"],
+    ["Alcohol-free",k=>dd[k]&&typeof dd[k].drinks==="number"?dd[k].drinks===0:null,1,"alcohol-free","drank"],
+    ["Both meds taken",k=>dd[k]&&dd[k].touched?medsOk(dd[k])===2:null,1,"both taken","missed one"],
+    ["Slept 7 hours or more",k=>dd[k]&&typeof dd[k].sleep==="number"?dd[k].sleep>=7:null,0,"7h+","under 7h"]];
+  const all=rows.map(r=>({r,e:effect(r[1],r[2]),h:habitStats(r[1],r[2])}));
+  const max=Math.max(12,...all.filter(x=>x.e).map(x=>Math.max(x.e.yes,x.e.no)));
+  return all.map(({r:[lab,,lag,ya,na],e,h})=>{
+    const tot=h.did+h.not;
+    const right=!tot?`<span class="mono muted" style="font-size:12px">not logged yet</span>`
+      :h.streak>=2?`<span class="mono" style="font-size:13px;color:${COL.good}">✓ ${h.streak}-day streak</span>`
+      :`<span class="mono" style="font-size:13px">${h.did} of ${tot} days</span>`;
+    const what=lag?"next-morning fasting after these days":"fasting after these nights";
+    let body="";
+    if(e){
+      body=`<div class="muted" style="font-size:12px;margin-top:4px">${e.diff<0?`Fasting runs <span style="color:${COL.good}">${Math.abs(e.diff).toFixed(1)} lower</span> after the days you did it.`:"No clear difference in fasting yet."}</div>`+
+        [[ya,e.yes,e.ny,COL.s1],[na,e.no,e.nn,COL.muted]].map(([l,v,n,c])=>`<div style="display:flex;align-items:center;gap:10px;margin-top:6px">
       <span class="mono muted" style="font-size:11px;width:84px">${l}</span>
       <div style="flex:1;height:10px;background:${COL.grid};border-radius:2px"><div style="width:${(v/max*100).toFixed(1)}%;height:10px;background:${c};border-radius:0 4px 4px 0"></div></div>
-      <span class="mono" style="font-size:12px;width:70px;text-align:right">${f1(v)} <span class="muted">(${n}d)</span></span></div>`).join(""):""}
-  </div>`).join("");
+      <span class="mono" style="font-size:12px;width:70px;text-align:right">${f1(v)} <span class="muted">(${n}d)</span></span></div>`).join("");
+    } else if(tot){
+      const m=h.morn, trend=m.length>=2?` It's gone ${f1(m[0].v)} → ${f1(m[m.length-1].v)} so far.`:"";
+      const avg=h.avg!=null?`Average ${what}: <b style="color:var(--text)">${f1(h.avg)}</b> (${m.length} reading${m.length>1?"s":""}).${trend}`:`No fasting readings to match yet.`;
+      const wait=h.not===0?`You've done it every logged day, so there's nothing to compare against yet. That's the good kind of missing data.`
+        :`The did vs didn't comparison shows once there are 2 days of each (${h.did} did, ${h.not} didn't so far).`;
+      body=`<div class="muted" style="font-size:12px;margin-top:4px;line-height:1.5">${avg}<br>${wait}</div>`;
+    }
+    return `<div style="padding:12px 0;border-top:1px solid var(--line)"><div class="row"><span style="font-size:14px">${lab}</span>${right}</div>${body}</div>`;
+  }).join("");
 }
 function weekTable(){
   const P=planInfo(); if(!P) return `<div class="muted">Set a plan in Stint first.</div>`;
