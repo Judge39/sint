@@ -32,6 +32,7 @@ Read the file with `GET https://api.github.com/repos/{owner}/{repo}/contents/sti
 | `days` | Map of `YYYY-MM-DD` → day record |
 | `labs` | Array of blood result sets `{ date, hba1c, fg, ldl, tc, tg, hdl, ggt, alt, ast, ferritin, egfr, vitd }`, one per collection date, added from the dashboard |
 | `alc` | `{ perDay, cost, kj }` for the alcohol-free counter |
+| `cgm` | Libre sensor data imported from a LibreView CSV: `{ "YYYY-MM-DD": [[minuteOfDay, mmolL], ...] }`, sorted by minute. Merged as a union (one value per minute), never deleted by sync. Parsing and stats live in cgm-core.js |
 | `medLabels`, `swaps`, `taper`, `claimed` | App settings |
 | `lastSave` | ms timestamp of the last local save |
 

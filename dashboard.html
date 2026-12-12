@@ -121,6 +121,7 @@ a{color:var(--purple)}
 <div id="app"></div>
 <div class="tip" id="tip"></div>
 <script src="sync-core.js"></script>
+<script src="cgm-core.js"></script>
 <script>
 /* Stint dashboard. Reads the encrypted sync file, decrypts it in this browser, and shows the 45-day plan.
    No data, keys or tokens are stored in this file. */
@@ -381,6 +382,88 @@ function effect(fn,lag){
   if(yes.length<2||no.length<2) return null;
   return {diff:mean(yes)-mean(no),yes:mean(yes),no:mean(no),ny:yes.length,nn:no.length};
 }
+/* ---------- Libre sensor ---------- */
+let cgmDay=null;
+function cgmCard(){
+  const cg=D.cgm||{}, ks=Object.keys(cg).filter(k=>cg[k].length).sort();
+  if(!ks.length) return `<div class="card" style="margin-top:16px"><div class="eyebrow">Libre sensor</div>
+    <div class="muted" style="font-size:13px;margin-top:8px;line-height:1.5">No sensor data yet. In Stint, open the blood sugar card and tap Import LibreView CSV. It syncs here.</div></div>`;
+  if(!cgmDay||!cg[cgmDay]) cgmDay=ks[ks.length-1];
+  const last=ks[ks.length-1], w7=win(last,7), w14=win(last,14);
+  const s7=cgmStats(cg,w7), s14=cgmStats(cg,w14), sd=cgmStats(cg,[cgmDay]);
+  const nDays=w14.filter(k=>cg[k]&&cg[k].length>=48).length;   // days with at least half a day of data
+  const gmi=s14&&nDays>=10?3.31+0.43056*s14.mean:null;          // Bergenstal 2018, mmol/L form
+  const pct=x=>Math.round(x*100)+"%";
+  const tirCol=x=>x>=.7?COL.good:x>=.5?COL.warn:COL.serious;
+  const bars=ks.slice(-21).map(k=>{const t=cgmStats(cg,[k]);return {k,t}});
+  const bw=Math.max(10,Math.min(26,Math.floor(560/bars.length)-2));
+  const barSvg=`<svg viewBox="0 0 ${bars.length*(bw+2)} 110" preserveAspectRatio="xMinYMid meet" style="width:100%;max-width:${bars.length*(bw+2)*1.6}px;height:130px;display:block" class="cgmbars">
+    ${bars.map((b,i)=>{const x=i*(bw+2),H=96,yB=b.t.below*H,yI=b.t.inR*H,yA=b.t.above*H;
+      return `<g data-k="${b.k}" style="cursor:pointer"><rect x="${x}" y="0" width="${bw}" height="110" fill="transparent"/>
+        <rect x="${x}" y="${0}" width="${bw}" height="${Math.max(yA-1,0)}" fill="${COL.warn}" opacity=".85"/>
+        <rect x="${x}" y="${yA+1}" width="${bw}" height="${Math.max(yI-2,0)}" fill="${COL.good}"/>
+        <rect x="${x}" y="${yA+yI+1}" width="${bw}" height="${Math.max(yB-1,0)}" fill="${COL.crit}"/>
+        ${b.k===cgmDay?`<rect x="${x}" y="100" width="${bw}" height="3" rx="1.5" fill="${COL.text||"#E8EAF0"}"/>`:""}</g>`}).join("")}</svg>`;
+  return `<div class="card" style="margin-top:16px">
+    <div class="row"><span class="eyebrow">Libre sensor</span><span class="mono muted" style="font-size:11px">data to ${pretty(last)} · range 3.9–10 mmol/L</span></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:12px;align-items:end">
+      <div><div class="big" style="color:${tirCol(s7.inR)}">${pct(s7.inR)}</div><div class="mono muted" style="font-size:11px">time in range, last 7 days (aim 70%+)</div></div>
+      <div><div class="big">${s7.mean.toFixed(1)}</div><div class="mono muted" style="font-size:11px">average glucose, 7 days</div></div>
+      <div><div class="big">${pct(s7.above)}</div><div class="mono muted" style="font-size:11px">time over 10</div></div>
+      <div><div class="big" style="color:${s7.below>0.04?COL.crit:"inherit"}">${pct(s7.below)}</div><div class="mono muted" style="font-size:11px">time under 3.9 (aim under 4%)</div></div>
+      <div>${gmi?`<div class="big">${gmi.toFixed(1)}%</div><div class="mono muted" style="font-size:11px">GMI, a sensor estimate of HbA1c (14 days)</div>`
+        :`<div class="big muted">—</div><div class="mono muted" style="font-size:11px">GMI needs 10+ days of sensor data (${nDays} so far)</div>`}</div>
+    </div>
+    <div class="muted" style="font-size:12px;margin-top:10px;line-height:1.5">GMI is an estimate from the sensor average. Lab HbA1c can read differently, so the blood test is still the one that counts.</div>
+    <div style="margin-top:16px" class="mono muted"><span style="font-size:11px">DAILY TIME IN RANGE · tap a day to see its trace</span></div>
+    <div style="margin-top:6px">${barSvg}</div>
+    <div class="legend"><span><i style="background:${COL.warn}"></i>over 10</span><span><i style="background:${COL.good}"></i>in range</span><span><i style="background:${COL.crit}"></i>under 3.9</span></div>
+    <div class="row" style="margin-top:16px"><span class="mono" style="font-size:12px">${pretty(cgmDay)}</span>
+      <span class="mono muted" style="font-size:11px">${sd?`avg ${sd.mean.toFixed(1)} · ${pct(sd.inR)} in range · ${sd.min.toFixed(1)}–${sd.max.toFixed(1)}`:""}</span></div>
+    <div id="cgmtrace" style="position:relative;margin-top:6px"></div>
+    <div class="legend"><span><i style="background:${COL.s1}"></i>${short(cgmDay)}</span><span><i style="background:${COL.muted};opacity:.5"></i>the 6 days before</span><span><i class="dot" style="background:${COL.s2}"></i>finger-prick / logged readings</span></div>
+  </div>`;
+}
+function drawCgm(){
+  const el=document.getElementById("cgmtrace"); if(!el) return;
+  const cg=D.cgm||{}, pts=cg[cgmDay]||[];
+  const W=Math.max(el.clientWidth,300), H=220, m={l:34,r:10,t:8,b:22}, iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const X=min=>m.l+min/1440*iw, Y=v=>m.t+ih-(Math.min(Math.max(v,2),18)-2)/16*ih;
+  const line=a=>a.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ");
+  const ghosts=[1,2,3,4,5,6].map(i=>cg[addDays(cgmDay,-i)]).filter(a=>a&&a.length>1);
+  const logged=((days()[cgmDay]||{}).glu||[]).filter(r=>r.t).map(r=>{const [h,mi]=r.t.split(":").map(Number);return [h*60+mi,r.v]});
+  el.innerHTML=`<svg width="${W}" height="${H}" style="display:block">
+    <rect x="${m.l}" y="${Y(CGM_HIGH)}" width="${iw}" height="${Y(CGM_LOW)-Y(CGM_HIGH)}" fill="${COL.good}" opacity=".10"/>
+    ${[4,6,8,10,12,14,16].map(v=>`<line x1="${m.l}" x2="${m.l+iw}" y1="${Y(v)}" y2="${Y(v)}" stroke="${COL.grid}"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end" font-size="10" fill="${COL.muted}" font-family="var(--mono)">${v}</text>`).join("")}
+    ${[0,3,6,9,12,15,18,21,24].map(h=>`<text x="${X(h*60)}" y="${H-6}" text-anchor="middle" font-size="10" fill="${COL.muted}" font-family="var(--mono)">${h===0||h===24?"12a":h===12?"12p":h<12?h+"a":(h-12)+"p"}</text>`).join("")}
+    ${ghosts.map(a=>`<polyline fill="none" stroke="${COL.muted}" stroke-opacity=".35" stroke-width="1.2" points="${line(a)}"/>`).join("")}
+    ${pts.length>1?`<polyline fill="none" stroke="${COL.s1}" stroke-width="2" stroke-linejoin="round" points="${line(pts)}"/>`:""}
+    ${logged.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4.5" fill="${COL.s2}" stroke="${COL.surface}" stroke-width="2"/>`).join("")}
+    <line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" stroke="${COL.text||"#E8EAF0"}" opacity="0"/>
+    <circle class="xd" r="4" fill="${COL.s1}" opacity="0"/>
+    <rect class="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg>`;
+  const svg=el.querySelector("svg"), hit=el.querySelector(".hit"), xh=el.querySelector(".xh"), xd=el.querySelector(".xd"), tip=document.getElementById("tip");
+  hit.addEventListener("pointermove",ev=>{ if(!pts.length) return;
+    const r=svg.getBoundingClientRect(), min=(ev.clientX-r.left-m.l)/iw*1440;
+    const p=pts.reduce((b,q)=>Math.abs(q[0]-min)<Math.abs(b[0]-min)?q:b);
+    xh.setAttribute("x1",X(p[0]));xh.setAttribute("x2",X(p[0]));xh.setAttribute("opacity",".35");
+    xd.setAttribute("cx",X(p[0]));xd.setAttribute("cy",Y(p[1]));xd.setAttribute("opacity","1");
+    tip.textContent="";const hd=document.createElement("div");hd.className="d";hd.textContent=pretty(cgmDay)+" "+cgmHM(p[0]);
+    const v=document.createElement("div");v.className="val";v.textContent=p[1].toFixed(1)+" mmol/L";tip.append(hd,v);
+    tip.style.display="block";tip.style.left=(Math.min(ev.clientX+14,window.innerWidth-tip.offsetWidth-10)+window.scrollX)+"px";tip.style.top=(ev.clientY+window.scrollY+14)+"px";});
+  hit.addEventListener("pointerleave",()=>{tip.style.display="none";xh.setAttribute("opacity","0");xd.setAttribute("opacity","0")});
+  document.querySelectorAll(".cgmbars g").forEach(g=>{
+    g.addEventListener("click",()=>{cgmDay=g.dataset.k;render()});
+    g.addEventListener("pointermove",ev=>{const t=cgmStats(cg,[g.dataset.k]);if(!t)return;tip.textContent="";
+      const hd=document.createElement("div");hd.className="d";hd.textContent=pretty(g.dataset.k);tip.appendChild(hd);
+      [["over 10",t.above,COL.warn],["in range",t.inR,COL.good],["under 3.9",t.below,COL.crit]].forEach(([l,x,c])=>{const row=document.createElement("div");row.className="r";
+        const k=document.createElement("span");k.className="k";k.style.background=c;const v=document.createElement("span");v.className="val";v.textContent=Math.round(x*100)+"%";
+        const n=document.createElement("span");n.className="muted";n.textContent=l;row.append(k,v,n);tip.appendChild(row)});
+      tip.style.display="block";tip.style.left=(Math.min(ev.clientX+14,window.innerWidth-tip.offsetWidth-10)+window.scrollX)+"px";tip.style.top=(ev.clientY+window.scrollY+14)+"px";});
+    g.addEventListener("pointerleave",()=>{tip.style.display="none"});
+  });
+}
+
 /* readings that carry a note, newest first (also prints for the GP) */
 function gluNotes(){
   const dd=days(), out=[], tn={f:"Fasting",b:"Before meal",a:"2h after",o:"Other"};
@@ -979,6 +1062,7 @@ function render(){
     <div class="legend"><span><i class="dot" style="background:${COL.s1}"></i>Fasting</span><span><i style="background:${COL.s1};opacity:.55"></i>Fasting 7-day average</span>
       <span><i class="dot" style="background:${COL.s3}"></i>Before meal</span><span><i class="dot" style="background:${COL.s2}"></i>2h after meal</span></div>
     ${gluNotes()}</div>`);
+  h.push(cgmCard());
 
   /* BP + weight */
   const sP=[],dP=[];Object.keys(dd).sort().forEach(k=>{if(dd[k].bp){sP.push({d:k,v:dd[k].bp[0]});dP.push({d:k,v:dd[k].bp[1]})}});
@@ -1026,7 +1110,7 @@ function render(){
     <span class="mono muted" style="font-size:11px">Decrypted in this browser only. Nothing here is sent anywhere except your own encrypted sync file.</span>
     <button class="btn" data-act="print">Print summary for the GP</button></div>`);
   app.innerHTML=h.join("");
-  drawCharts(); animateGauges(); placeCar(); drawTelemetry();
+  drawCharts(); drawCgm(); animateGauges(); placeCar(); drawTelemetry();
 }
 
 function effectRows(){
@@ -1166,7 +1250,7 @@ document.addEventListener("pointerover",e=>{const c=e.target.closest("[data-tip]
   if(!c){if(!e.target.closest(".chart"))tip.style.display="none";return}
   tip.textContent=c.dataset.tip;tip.style.display="block";
   const r=c.getBoundingClientRect();tip.style.left=Math.min(r.left+window.scrollX,window.innerWidth-tip.offsetWidth-10)+"px";tip.style.top=(r.bottom+window.scrollY+6)+"px";});
-let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{drawCharts();drawTelemetry()},120)});
+let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{drawCharts();drawTelemetry();drawCgm()},120)});
 window.addEventListener("focus",()=>{if(D&&cfg&&!busy)load()});
 render(); load();
 </script>

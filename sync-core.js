@@ -76,7 +76,7 @@ function merge3(b,l,r){
   const out={};
   const lNewer=(l.lastSave||0)>=(r.lastSave||0);
   new Set(Object.keys(l).concat(Object.keys(r))).forEach(k=>{
-    if(k==="days"||k==="lastSave") return;
+    if(k==="days"||k==="lastSave"||k==="cgm") return;
     const bk=b[k],lk=l[k],rk=r[k];
     out[k]=J(lk)===J(bk)?rk:J(rk)===J(bk)?lk:(lNewer?lk:rk);
     if(out[k]===undefined) delete out[k];
@@ -84,6 +84,7 @@ function merge3(b,l,r){
   out.days={};
   const bd=b.days||{}, ld=l.days||{}, rd=r.days||{};
   new Set(Object.keys(ld).concat(Object.keys(rd))).forEach(ds=>{out.days[ds]=mergeDay(bd[ds],ld[ds],rd[ds])});
+  if(l.cgm||r.cgm) out.cgm=typeof cgmMerge==="function"?cgmMerge(l.cgm,r.cgm):(l.cgm||r.cgm);   // sensor data only ever adds
   if(l.start&&r.start) out.start=l.start<r.start?l.start:r.start;   // earliest start wins
   out.lastSave=Math.max(l.lastSave||0,r.lastSave||0);
   return out;

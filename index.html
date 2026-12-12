@@ -56,6 +56,7 @@ input{font:inherit;}
 <body>
 <div id="app"></div>
 <script src="sync-core.js"></script>
+<script src="cgm-core.js"></script>
 <script>
 /* ---------------- constants ---------------- */
 const KEY = "stint-data-v1";
@@ -752,6 +753,7 @@ function render(){
     </div>
     <div class="mono mt2" style="font-size:10px;color:var(--muted)">Arrows compare with the week before. Green band = 6–8.</div>`);
   } else h.push(`<div class="mono mt2" style="font-size:11px;color:var(--muted)">Fasting every morning. Add a 2h-after reading when you can.</div>`);
+  h.push(sensorBlock());
   h.push(`</div>`);
   }
   /* BP */
@@ -1247,6 +1249,7 @@ document.addEventListener("click",e=>{
   else if(a==="roadmap"){showRoadmap=!showRoadmap;render()}
   else if(a==="export"){showExport=!showExport;render()}
   else if(a==="restore"){showRestore=!showRestore;pendingRestore=null;restoreMsg="";render()}
+  else if(a==="cgmpick"){document.getElementById("cgmfile").click()}
   else if(a==="pickfile"){document.getElementById("restorefile").click()}
   else if(a==="checkpaste"){stage(document.getElementById("pastebox").value)}
   else if(a==="dorestore"){
@@ -1284,6 +1287,10 @@ document.addEventListener("change",e=>{
     if(g[i]){g[i]=Object.assign({},g[i],{t:e.target.value||""});patch({glu:sortGlu(g)})}
     return;
   }
+  if(e.target.id==="cgmfile" && e.target.files && e.target.files[0]){
+    const r=new FileReader(); r.onload=()=>cgmImport(String(r.result)); r.onerror=()=>{cgmMsg="Couldn't read that file.";render()};
+    r.readAsText(e.target.files[0]); return;
+  }
   if(e.target.id==="restorefile" && e.target.files && e.target.files[0]){
     const r=new FileReader();
     r.onload=()=>stage(String(r.result));
@@ -1291,6 +1298,37 @@ document.addEventListener("change",e=>{
     r.readAsText(e.target.files[0]);
   }
 });
+
+/* ---- Libre sensor (CSV from LibreView) ---- */
+let cgmMsg="";
+function sensorBlock(){
+  const cg=S.cgm||{}, pts=cg[viewDate]||[], st=cgmStats(cg,[viewDate]), ml=cgmMorning(cg,viewDate);
+  const ks=Object.keys(cg).sort(), lastDay=ks[ks.length-1];
+  let svg="";
+  if(pts.length>1){const W=320,H=70,X=m=>m/1440*W,Y=v=>H-(Math.min(Math.max(v,2),16)-2)/14*H;
+    svg=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:70px;display:block;margin-top:8px" aria-label="Sensor trace for the day">
+      <rect x="0" y="${Y(CGM_HIGH)}" width="${W}" height="${Y(CGM_LOW)-Y(CGM_HIGH)}" fill="${C.green}" opacity=".12"/>
+      ${[360,720,1080].map(m=>`<line x1="${X(m)}" x2="${X(m)}" y1="0" y2="${H}" stroke="var(--line)"/>`).join("")}
+      <polyline fill="none" stroke="#338ced" stroke-width="2" stroke-linejoin="round" points="${pts.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ")}"/></svg>
+      <div class="mono" style="display:flex;justify-content:space-between;font-size:9px;color:var(--muted)"><span>12am</span><span>6am</span><span>12pm</span><span>6pm</span><span>12am</span></div>`;}
+  return `<div class="mt3" style="border-top:1px solid var(--line);padding-top:10px">
+    <div class="row" style="align-items:baseline"><span class="mono" style="font-size:10px;letter-spacing:.12em;color:var(--muted)">LIBRE SENSOR</span>
+      <button class="mono" data-act="cgmpick" style="font-size:11px;color:var(--muted);border-bottom:1px dashed var(--muted);padding:2px 0">Import LibreView CSV</button></div>
+    ${st?`<div class="mono mt2" style="font-size:12px;display:flex;gap:14px;flex-wrap:wrap">
+        <span>avg <b>${st.mean.toFixed(1)}</b></span><span style="color:${C.green}">${Math.round(st.inR*100)}% in range</span>
+        <span style="color:var(--muted)">low ${st.min.toFixed(1)} · high ${st.max.toFixed(1)}</span></div>
+      ${ml?`<div class="mono" style="font-size:11px;color:var(--muted);margin-top:4px">overnight low ${ml[1].toFixed(1)} at ${cgmHM(ml[0])}</div>`:""}${svg}`
+    :`<div class="mono mt2" style="font-size:11px;color:var(--muted)">${ks.length?"No sensor data for this day. Latest import runs to "+pretty(lastDay)+".":"Download glucose data from LibreView and import the file here. Your finger-prick and scan entries above stay as they are."}</div>`}
+    ${cgmMsg?`<div class="mono mt2" style="font-size:11px;color:${C.green}">${esc(cgmMsg)}</div>`:""}
+    <input type="file" id="cgmfile" accept=".csv,text/csv,text/plain" style="display:none"></div>`;
+}
+function cgmImport(text){
+  try{const r=cgmParse(text), before=Object.values(S.cgm||{}).reduce((a,d)=>a+d.length,0);
+    S.cgm=cgmMerge(S.cgm,r.cgm); const after=Object.values(S.cgm).reduce((a,d)=>a+d.length,0);
+    save(); cgmMsg=(after-before?(after-before)+" new sensor readings added":"Nothing new in that file, it's all imported already")+" ("+pretty(r.first)+" to "+pretty(r.last)+").";
+  }catch(err){cgmMsg=err.message}
+  render();
+}
 
 document.addEventListener("input",e=>{
   if(e.target.classList&&e.target.classList.contains("gnote")){
