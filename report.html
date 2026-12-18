@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12151C">
+<meta name="robots" content="noindex">
+<title>Stint report</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#12151C; --surface:#1B202B; --surfaceHi:#232936; --line:#2C3340; --grid:#262C38;
+  --text:#E8EAF0; --muted:#79839A; --purple:#A17BFF;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888;
+  --good:#0aac23; --warn:#fbb315; --serious:#f18a59; --crit:#dc3c3d;
+  --y:#338ced; --n:#e76624; --u:#4A5366; --x:transparent;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none}
+#app{max-width:1180px;margin:0 auto;padding:24px 28px 60px}
+a{color:var(--purple)}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin-top:16px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);border-radius:4px;padding:8px 14px;font-family:var(--mono);font-size:11px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--muted);background:var(--surface);text-decoration:none;display:inline-block}
+.btn:hover{color:var(--text);border-color:var(--muted)}
+.btn.on{color:var(--text);border-color:var(--purple);background:#1D1630}
+.btn-primary{background:var(--purple);color:#12101C;border-radius:4px;padding:12px 18px;font-family:var(--mono);
+  font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+.field{height:40px;background:var(--surfaceHi);border:1px solid var(--line);border-radius:4px;padding:0 10px;width:100%;font-size:14px}
+.band{margin-top:30px}
+.band h2{font-size:20px;margin:4px 0 0;font-weight:600}
+.band .lede{color:var(--muted);font-size:14px;margin-top:6px;line-height:1.5;max-width:760px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+.tile .v{font-family:var(--mono);font-size:28px;font-weight:600;line-height:1.1;margin-top:8px}
+.tile .sub{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5}
+/* input rows */
+.hab{display:grid;grid-template-columns:200px 1fr 220px;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.hab:first-of-type{border-top:none}
+.hab .nm{font-size:15px}
+.hab .nm small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.strip{display:flex;flex-wrap:wrap;gap:2px}
+.strip i{width:12px;height:18px;border-radius:2px;display:block}
+.strip i.y{background:var(--y)} .strip i.n{background:var(--n)}
+.strip i.u{background:transparent;box-shadow:inset 0 0 0 1.5px var(--u)}
+.strip i.x{background:transparent;box-shadow:inset 0 0 0 1px var(--grid);opacity:.7;background-image:repeating-linear-gradient(45deg,var(--grid) 0 2px,transparent 2px 5px)}
+.strip i.wk{width:30px}
+.cnt{font-family:var(--mono);font-size:12px;line-height:1.6;text-align:right}
+.cnt b{font-size:20px;font-weight:600}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key .strip i{width:10px;height:14px}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t td,table.t th{padding:8px 6px;border-top:1px solid var(--line);text-align:right;font-family:var(--mono);white-space:nowrap}
+table.t th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:400;border-top:none}
+table.t td:first-child,table.t th:first-child{text-align:left}
+.tw{overflow-x:auto}
+.lu{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px}
+.bar{height:8px;border-radius:2px;background:var(--grid);position:relative;margin-top:6px}
+.bar span{position:absolute;left:0;top:0;bottom:0;border-radius:2px}
+.cov{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end}
+.note{font-size:13px;color:var(--muted);line-height:1.55;margin-top:10px}
+svg text{font-family:var(--mono)}
+@media (max-width:760px){
+  #app{padding:14px 10px 40px}.card{padding:14px}
+  .hab{grid-template-columns:1fr;gap:6px}.cnt{text-align:left}
+  .strip i{width:9px;height:14px}
+}
+@media print{
+  :root{--bg:#fff;--surface:#fff;--surfaceHi:#fff;--line:#ccc;--grid:#ddd;--text:#000;--muted:#555;--u:#888}
+  body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #app{padding:0;max-width:none}
+  .noprint{display:none!important}
+  .card,.tile,.hab,.lu>div{break-inside:avoid}
+  .band{break-inside:auto;margin-top:18px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="sync-core.js"></script>
+<script src="cgm-core.js"></script>
+<script>
+/* Stint report: what you did (inputs) against what moved (outputs, outcomes), week by week.
+   Reads the same encrypted sync file as dashboard.html and decrypts it in this browser.
+   No data, keys or tokens are stored in this file. Format: SYNC-FORMAT.md */
+const SYNC_KEY="stint-sync-v1", LOCAL_KEY="stint-data-v1";
+const T={fast:[6,8], after:[6,10], bp:[130,80]};
+const COL={y:"#338ced",n:"#e76624",s3:"#00a888",good:"#0aac23",warn:"#fbb315",serious:"#f18a59",crit:"#dc3c3d",
+  text:"#E8EAF0",muted:"#79839A",grid:"#262C38",purple:"#A17BFF"};
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const iso=d=>{const x=new Date(d);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
+const pd=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const addDays=(s,n)=>{const x=pd(s);x.setDate(x.getDate()+n);return iso(x)};
+const between=(a,b)=>Math.round((pd(b)-pd(a))/86400000);
+const short=s=>{const x=pd(s);return x.getDate()+" "+MON[x.getMonth()]};
+const pretty=s=>{const x=pd(s);return DOW[x.getDay()]+" "+x.getDate()+" "+MON[x.getMonth()]};
+const today=(()=>{const n=new Date();if(n.getHours()<4)n.setDate(n.getDate()-1);return iso(n)})();
+const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+const f1=v=>v===null||v===undefined||isNaN(v)?"—":v.toFixed(1);
+const pc=(a,b)=>b?Math.round(a/b*100)+"%":"—";
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const daysIn=(a,b)=>{const o=[];for(let i=0,n=between(a,b);i<=n;i++)o.push(addDays(a,i));return o};
+
+let D=null, cfg=null, source="", status="", statusErr=false, busy=false, range="plan";
+try{cfg=JSON.parse(localStorage.getItem(SYNC_KEY)||"null")}catch(e){}
+
+/* ---------- loading (same sync file and stored key as the dashboard) ---------- */
+async function load(){
+  busy=true; statusErr=false; if(!D){status="Loading…";render()}
+  try{
+    if(cfg&&cfg.key){
+      const k=await crypto.subtle.importKey("raw",unb64(cfg.key),{name:"AES-GCM"},false,["decrypt"]);
+      const rem=await pull(cfg);
+      if(!rem) throw new Error("No synced data in "+cfg.repo+" yet. Open Stint on your phone and tap Sync now.");
+      try{D=await open_(rem.env,k)}catch(e){throw new Error("Couldn't decrypt. The saved key may be out of date: unlock again.")}
+      source="Synced "+new Date(rem.env.updated).toLocaleString([],{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+    } else {
+      const loc=JSON.parse(localStorage.getItem(LOCAL_KEY)||"null");
+      if(loc&&loc.days){D=loc;source="This browser's Stint data (not synced)";}
+    }
+    status="";
+  }catch(e){status=e.message||"Couldn't load.";statusErr=true}
+  busy=false; render();
+}
+async function unlock(repo,token,pass,remember){
+  repo=repo.trim().replace(/^https?:\/\/github\.com\//,"").replace(/\/+$/,"");
+  const c={repo,token:token.trim()};
+  const rem=await pull(c); if(!rem) throw new Error("No synced data in that repo yet.");
+  const k=await deriveKey(pass,unb64(rem.env.kdf.salt));
+  try{await open_(rem.env,k)}catch(e){throw new Error("That passphrase doesn't open the data.")}
+  c.salt=rem.env.kdf.salt; c.key=b64(await crypto.subtle.exportKey("raw",k));
+  cfg=c; if(remember) localStorage.setItem(SYNC_KEY,JSON.stringify(c));
+  await load();
+}
+
+/* ---------- data helpers ---------- */
+const days=()=>D.days||{};
+const day=ds=>days()[ds]||{};
+const plan=()=>D.plan||{};
+function planInfo(){const p=plan();if(!p.retest)return null;const st=p.start||today;
+  return {st,retest:p.retest,total:Math.max(between(st,p.retest),1),dayIn:between(st,today)+1,left:between(today,p.retest)}}
+const gl=(ds,ks)=>(day(ds).glu||[]).filter(r=>ks.includes(r.k)).map(r=>r.v);
+const collect=(ds,ks)=>{const a=[];ds.forEach(k=>a.push(...gl(k,ks)));return a};
+/* a day counts as logged if anything at all was recorded on it */
+const logged=ds=>{const x=days()[ds];return !!(x&&(x.touched||(x.glu&&x.glu.length)||x.bp||typeof x.wt==="number"))};
+function period(){
+  const P=planInfo(), ks=Object.keys(days()).sort();
+  let a,b=today;
+  if(range==="plan"&&P){a=P.st;b=P.retest<today?P.retest:today}
+  else if(range==="14") a=addDays(today,-13);
+  else if(range==="30") a=addDays(today,-29);
+  else a=ks[0]||addDays(today,-13);
+  if(a>b) a=b;
+  return daysIn(a,b);
+}
+/* weeks: plan weeks when the plan covers the period, else 7-day blocks from the first day */
+function weeks(ds){
+  const P=planInfo(), anchor=P&&ds[0]>=P.st?P.st:ds[0], out=[];
+  ds.forEach(k=>{const w=Math.floor(between(anchor,k)/7);const last=out[out.length-1];
+    if(!last||last.w!==w)out.push({w,n:w+1,days:[k]});else last.days.push(k)});
+  return out;
+}
+function bpAvg(ds){const s=[],d=[];ds.forEach(k=>{const x=day(k);if(x.bp){s.push(x.bp[0]);d.push(x.bp[1])}});
+  return s.length?{s:Math.round(mean(s)),d:Math.round(mean(d)),n:s.length}:null}
+function weightsIn(ds){const p=plan(),a=[];
+  if(p.baseKg&&p.baseDate&&ds.includes(p.baseDate)&&typeof day(p.baseDate).wt!=="number")a.push({d:p.baseDate,v:p.baseKg});
+  ds.forEach(k=>{if(typeof day(k).wt==="number")a.push({d:k,v:day(k).wt})});return a.sort((x,y)=>x.d<y.d?-1:1)}
+const labels=()=>D.medLabels||{};
+
+/* ---------- inputs: each habit says, per day, y (done), n (logged as not done), u (blank on a logged day) or x (day not logged) ---------- */
+const HABITS=[
+  {id:"am",l:()=>"Morning meds",s:()=>labels().am||"",f:ds=>{const x=day(ds);return (x.medsAM??x.meds)?"y":logged(ds)?"u":"x"}},
+  {id:"pm",l:()=>"Night meds",s:()=>labels().pm||"",f:ds=>{const x=day(ds);return (x.medsPM??x.meds)?"y":logged(ds)?"u":"x"}},
+  {id:"inj",l:()=>labels().weekly||"Weekly injection",s:()=>"once a week",week:1,f:ds=>day(ds).wegovy?"y":null},
+  {id:"fast",l:()=>"Fasting glucose check",s:()=>"before breakfast",f:ds=>gl(ds,["f"]).length?"y":logged(ds)?"u":"x"},
+  {id:"bp",l:()=>"Blood pressure check",s:()=>"target twice a week",week:2,f:ds=>day(ds).bp?"y":null},
+  {id:"wt",l:()=>"Weigh-in",s:()=>"once a week",week:1,f:ds=>typeof day(ds).wt==="number"?"y":null},
+  {id:"walk",l:()=>"Walk after dinner",s:()=>"10 to 15 min",f:ds=>day(ds).walk?"y":logged(ds)?"u":"x"},
+  {id:"af",l:()=>"Alcohol-free",s:()=>"0 drinks logged",f:ds=>{const x=day(ds);return x.drinks===0?"y":typeof x.drinks==="number"?"n":logged(ds)?"u":"x"}},
+  {id:"food",l:()=>"Ate something real before 10am",s:()=>"",f:ds=>day(ds).food?"y":logged(ds)?"u":"x"},
+  {id:"sleep",l:()=>"Slept 7 hours or more",s:()=>"night before",f:ds=>{const x=day(ds);return typeof x.sleep==="number"?(x.sleep>=7?"y":"n"):logged(ds)?"u":"x"}},
+];
+const NWORD={af:"had drinks",sleep:"under 7h"};
+function habitDaily(h,ds){const c={y:0,n:0,u:0,x:0};const cells=ds.map(k=>{const s=h.f(k);c[s]++;return s});return {c,cells}}
+function habitWeekly(h,ds){
+  return weeks(ds).map(w=>{const hits=w.days.filter(k=>h.f(k)==="y").length, anyLog=w.days.some(logged);
+    const full=w.days.length===7;
+    return {w,hits,s:hits>=h.week?"y":!anyLog?"x":"u",partial:!full}});
+}
+
+/* ---------- outputs ---------- */
+function firstLast(ds,fn){ // mean of fn over the first 7 days with data vs the last 7 days with data
+  const withData=ds.filter(k=>fn(k).length);
+  if(!withData.length) return null;
+  const a=withData.slice(0,Math.min(7,withData.length)), b=withData.slice(-Math.min(7,withData.length));
+  const vals=x=>{const o=[];x.forEach(k=>o.push(...fn(k)));return o};
+  return {first:mean(vals(a)),last:mean(vals(b)),a0:a[0],a1:a[a.length-1],b0:b[0],b1:b[b.length-1],nDays:withData.length,overlap:withData.length<14};
+}
+const delta=(now,then,goodDown,unit,dp)=>{if(now==null||then==null)return "";const d=now-then;
+  if(Math.abs(d)<(dp===0?0.5:0.05))return `<span class="muted">no change</span>`;
+  const good=goodDown?d<0:d>0;return `<span style="color:${good?COL.good:COL.serious}">${d<0?"↓":"↑"} ${dp===0?Math.round(Math.abs(d)):Math.abs(d).toFixed(dp??1)}${unit||""}</span>`};
+
+/* ---------- next-morning lookups ---------- */
+function lineUp(ds){
+  const nextF=k=>{const v=gl(addDays(k,1),["f"]);return v.length?mean(v):null};
+  const sameF=k=>{const v=gl(k,["f"]);return v.length?mean(v):null};
+  const defs=[
+    {l:"Night meds ticked",yes:k=>HABITS[1].f(k)==="y",no:k=>HABITS[1].f(k)==="u",val:nextF,when:"next morning",nl:"not ticked"},
+    {l:"Walk after dinner",yes:k=>day(k).walk,no:k=>logged(k)&&!day(k).walk,val:nextF,when:"next morning",nl:"no walk ticked"},
+    {l:"Alcohol-free day",yes:k=>day(k).drinks===0,no:k=>day(k).drinks>0,val:nextF,when:"next morning",nl:"drinks logged"},
+    {l:"Slept 7h or more",yes:k=>day(k).sleep>=7,no:k=>typeof day(k).sleep==="number"&&day(k).sleep<7,val:sameF,when:"that morning",nl:"under 7h"},
+    {l:"Ate before 10am",yes:k=>day(k).food,no:k=>logged(k)&&!day(k).food,val:nextF,when:"next morning",nl:"not ticked"},
+  ];
+  return defs.map(d=>{const Y=[],N=[];ds.forEach(k=>{const v=d.val(k);if(v==null)return;if(d.yes(k))Y.push(v);else if(d.no(k))N.push(v)});
+    return Object.assign({},d,{my:mean(Y),mn:mean(N),ny:Y.length,nn:N.length})});
+}
+
+/* ---------- small charts (SVG, shared x by week) ---------- */
+function weekChart(W,o){
+  const w=1000,h=o.h||150,pl=44,pr=12,pt=10,pb=22, iw=w-pl-pr, ih=h-pt-pb, n=W.length;
+  const bw=iw/Math.max(n,1), x=i=>pl+bw*i+bw/2, y=v=>pt+ih-(v-o.y0)/(o.y1-o.y0)*ih;
+  let s=`<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block" role="img" aria-label="${esc(o.label)}">`;
+  o.ticks.forEach(t=>{s+=`<line x1="${pl}" x2="${w-pr}" y1="${y(t)}" y2="${y(t)}" stroke="${COL.grid}"/><text x="${pl-8}" y="${y(t)+4}" fill="${COL.muted}" font-size="11" text-anchor="end">${o.fmt(t)}</text>`});
+  if(o.band) s+=`<rect x="${pl}" width="${iw}" y="${y(o.band[1])}" height="${y(o.band[0])-y(o.band[1])}" fill="${COL.good}" opacity=".10"/><text x="${w-pr-4}" y="${y(o.band[1])+13}" fill="${COL.good}" font-size="10" text-anchor="end">target ${o.band[0]}–${o.band[1]}</text>`;
+  W.forEach((wk,i)=>{s+=`<text x="${x(i)}" y="${h-6}" fill="${COL.muted}" font-size="11" text-anchor="middle">W${(wk.wk||wk).n}</text>`});
+  o.series.forEach(se=>{
+    const pts=W.map((wk,i)=>({i,v:se.v(wk)}));
+    if(se.bars){const g=Math.min(bw*0.7,46)/(se.of||1);pts.forEach(p=>{if(p.v==null)return;const xx=x(p.i)-Math.min(bw*0.7,46)/2+g*(se.slot||0);
+      s+=`<rect x="${xx}" y="${y(p.v)}" width="${g-2}" height="${y(o.y0)-y(p.v)}" fill="${se.c}" rx="1"><title>W${(W[p.i].wk||W[p.i]).n} ${se.name}: ${o.fmt(p.v)}</title></rect>`});}
+    else{const ok=pts.filter(p=>p.v!=null);
+      if(ok.length>1) s+=`<polyline fill="none" stroke="${se.c}" stroke-width="2.5" points="${ok.map(p=>x(p.i)+","+y(p.v)).join(" ")}"/>`;
+      ok.forEach(p=>{s+=`<circle cx="${x(p.i)}" cy="${y(p.v)}" r="4" fill="${se.c}"><title>W${(W[p.i].wk||W[p.i]).n} ${se.name}: ${o.fmt(p.v)}</title></circle>`});}
+  });
+  return s+"</svg>";
+}
+const legend=items=>`<div class="key">${items.map(([c,l,line])=>`<span><i style="display:inline-block;width:${line?14:10}px;height:${line?3:10}px;border-radius:2px;background:${c}"></i>${esc(l)}</span>`).join("")}</div>`;
+
+/* ---------- render ---------- */
+function render(){
+  const app=document.getElementById("app"), h=[];
+  h.push(`<div class="row noprint" style="margin-bottom:6px">
+    <div><div class="eyebrow">Stint</div><div style="font-size:22px;font-weight:600;margin-top:2px">Report</div></div>
+    <div class="row" style="justify-content:flex-end">
+      ${D?`<span class="mono muted" style="font-size:12px">${esc(source)}</span>
+      ${["plan","14","30","all"].map(r=>`<button class="btn ${range===r?"on":""}" data-act="range" data-r="${r}">${r==="plan"?"Plan":r==="all"?"All":"Last "+r+"d"}</button>`).join("")}
+      <button class="btn" data-act="print">Print</button>`:""}
+      <a class="btn" href="dashboard.html">Dashboard</a>
+      ${cfg?`<button class="btn" data-act="refresh">${busy?"Loading…":"Refresh"}</button>`:""}
+    </div></div>`);
+  if(status) h.push(`<div class="card" style="border-color:${statusErr?COL.serious:"var(--line)"}"><span style="color:${statusErr?COL.serious:"inherit"}">${esc(status)}</span></div>`);
+  if(!D){h.push(unlockForm());app.innerHTML=h.join("");return}
+
+  const ds=period(), W=weeks(ds), P=planInfo(), N=ds.length, nLog=ds.filter(logged).length;
+  const fullLog=ds.filter(k=>{const x=day(k);return x.touched&&(x.medsAM!==undefined||x.medsPM!==undefined||x.walk!==undefined||typeof x.drinks==="number")}).length;
+
+  /* header + logging coverage */
+  h.push(`<div class="card">
+    <div class="eyebrow">${short(ds[0])} ${ds[0].slice(0,4)} to ${short(ds[ds.length-1])} ${ds[ds.length-1].slice(0,4)} · ${N} day${N>1?"s":""}${P&&range==="plan"?` · day ${Math.min(Math.max(P.dayIn,0),P.total)} of ${P.total}`:""}</div>
+    <div style="font-size:22px;font-weight:600;margin-top:6px;line-height:1.3">${esc(summaryLine(ds))}</div>
+    <div class="cov" style="margin-top:14px">
+      <div><div class="mono" style="font-size:28px;font-weight:600">${nLog}<span class="muted" style="font-size:16px"> / ${N}</span></div><div class="mono muted" style="font-size:12px">days with anything logged</div></div>
+      <div><div class="mono" style="font-size:28px;font-weight:600">${N-nLog}</div><div class="mono muted" style="font-size:12px">days with nothing logged</div></div>
+      ${P?`<div><div class="mono" style="font-size:28px;font-weight:600">${Math.max(P.left,0)}</div><div class="mono muted" style="font-size:12px">days to the retest (${pretty(P.retest)})</div></div>`:""}
+    </div>
+    <div class="note">Days with nothing logged are shown separately and left out of the rates, so a day you didn't open Stint doesn't count as a missed dose. On a logged day, a box left unticked could be a miss or a forgotten tick: Stint can't tell those apart, so they're shown as "not ticked", not "missed".</div>
+  </div>`);
+
+  /* band 1: inputs */
+  h.push(`<div class="band"><div class="eyebrow">1 · Inputs</div><h2>What you did</h2>
+    <div class="lede">Rates are out of the days you logged. Each square is one day, oldest on the left; weekly habits show one block per week.</div>
+    <div class="card">`);
+  HABITS.forEach(hb=>{
+    if(hb.week){
+      const R=habitWeekly(hb,ds), done=R.filter(r=>r.s==="y").length, judged=R.filter(r=>r.s!=="x"&&!(r.partial&&r.s!=="y")).length;
+      const total=ds.filter(k=>hb.f(k)==="y").length;
+      h.push(`<div class="hab"><div class="nm">${esc(hb.l())}<small>${esc(hb.s())}</small></div>
+        <div class="strip">${R.map(r=>`<i class="wk ${r.s}${r.partial&&r.s==="u"?" x":""}" title="Week ${r.w.n} (${short(r.w.days[0])}): ${r.hits} logged${r.partial?" · part week":""}"></i>`).join("")}</div>
+        <div class="cnt"><b>${done}</b> of ${R.length} week${R.length>1?"s":""} on target<br><span class="muted">${total} logged in all${judged?" · "+pc(done,judged)+" of full weeks":""}</span></div></div>`);
+    } else {
+      const {c,cells}=habitDaily(hb,ds), base=c.y+c.n+c.u;
+      h.push(`<div class="hab"><div class="nm">${esc(hb.l())}<small>${esc(hb.s())}</small></div>
+        <div class="strip">${cells.map((s,i)=>`<i class="${s}" title="${pretty(ds[i])}: ${({y:"done",n:NWORD[hb.id]||"no",u:"not ticked",x:"nothing logged"})[s]}"></i>`).join("")}</div>
+        <div class="cnt"><b>${pc(c.y,base)}</b> of logged days<br><span class="muted">${c.y} done${c.n?" · "+c.n+" "+(NWORD[hb.id]||"no"):""} · ${c.u} not ticked · ${c.x} no log</span></div></div>`);
+    }
+  });
+  h.push(`<div class="key"><span><span class="strip"><i class="y"></i></span>Done</span><span><span class="strip"><i class="n"></i></span>Logged as no (drinks, short sleep)</span>
+    <span><span class="strip"><i class="u"></i></span>Not ticked on a logged day</span><span><span class="strip"><i class="x"></i></span>Nothing logged that day</span></div></div></div>`);
+
+  /* band 2: outputs */
+  const fF=firstLast(ds,k=>gl(k,["f"])), fA=firstLast(ds,k=>gl(k,["a"]));
+  const fBP=firstLast(ds,k=>day(k).bp?[day(k).bp[0]]:[]), fBPd=firstLast(ds,k=>day(k).bp?[day(k).bp[1]]:[]);
+  const wts=weightsIn(ds);
+  const allF=collect(ds,["f"]), inF=allF.filter(v=>v>=4&&v<=T.fast[1]).length, lowAll=collect(ds,["f","b","a","o"]).filter(v=>v<4).length;
+  const cg=typeof cgmStats==="function"?cgmStats(D.cgm,ds):null;
+  const cgDays=ds.filter(k=>(D.cgm||{})[k]&&(D.cgm||{})[k].length>=48).length;
+  const morn=ds.map(k=>typeof cgmMorning==="function"?cgmMorning(D.cgm,k):null).filter(Boolean).map(p=>p[1]);
+  const tile=(lab,v,sub)=>`<div class="tile"><div class="eyebrow">${lab}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`;
+  const fl=(o,unit,dp)=>o?`${f1(o.first)} → ${f1(o.last)} ${delta(o.last,o.first,true,unit,dp)}<br>first ${Math.min(7,o.nDays)} vs last ${Math.min(7,o.nDays)} days with readings${o.overlap?" (these overlap)":""}`:"no readings in this period";
+  h.push(`<div class="band"><div class="eyebrow">2 · Outputs</div><h2>What moved</h2>
+    <div class="lede">Your own readings over the period. Changes compare your first week of readings with your latest week, so one odd morning doesn't swing it.</div>
+    <div class="tiles">
+      ${tile("Fasting glucose",fF?f1(fF.last)+`<span class="muted" style="font-size:14px"> mmol/L</span>`:"—",fl(fF,"",1)+`<br>${allF.length} readings · ${pc(inF,allF.length)} at ${T.fast[1]} or under`)}
+      ${tile("2h after meals",fA?f1(fA.last)+`<span class="muted" style="font-size:14px"> mmol/L</span>`:"—",fl(fA,"",1)+`<br>target ${T.after[0]}–${T.after[1]}`)}
+      ${tile("Blood pressure",fBP?Math.round(fBP.last)+"/"+Math.round(fBPd.last):"—",fBP?`${Math.round(fBP.first)}/${Math.round(fBPd.first)} → ${Math.round(fBP.last)}/${Math.round(fBPd.last)}<br>sys ${delta(fBP.last,fBP.first,true,"",0)} · dia ${delta(fBPd.last,fBPd.first,true,"",0)}<br>${ds.filter(k=>day(k).bp).length} days measured · target under ${T.bp[0]}/${T.bp[1]}`:"no readings in this period")}
+      ${tile("Weight",wts.length?wts[wts.length-1].v.toFixed(1)+`<span class="muted" style="font-size:14px"> kg</span>`:"—",wts.length>1?`${wts[0].v.toFixed(1)} (${short(wts[0].d)}) → ${wts[wts.length-1].v.toFixed(1)} (${short(wts[wts.length-1].d)})<br>${delta(wts[wts.length-1].v,wts[0].v,true," kg",1)}${between(wts[0].d,wts[wts.length-1].d)>=7?" · "+((wts[wts.length-1].v-wts[0].v)/between(wts[0].d,wts[wts.length-1].d)*7).toFixed(2)+" kg/week":""}${plan().goalKg?"<br>goal "+plan().goalKg+" kg":""}`:wts.length?"one weigh-in so far":"no weigh-ins in this period")}
+      ${cg?tile("Sensor time in range",Math.round(cg.inR*100)+"%",`3.9–10 mmol/L · ${cgDays} full sensor day${cgDays===1?"":"s"}<br>${Math.round(cg.below*100)}% below · ${Math.round(cg.above*100)}% above<br>average ${f1(cg.mean)}${cgDays>=10?" · GMI "+(3.31+0.43056*cg.mean).toFixed(1)+"%":""}`):""}
+      ${morn.length?tile("Sensor overnight low",f1(mean(morn)),`lowest reading 4–8am, averaged<br>${morn.length} nights${morn.filter(v=>v<3.9).length?` · <span style="color:${COL.crit}">${morn.filter(v=>v<3.9).length} under 3.9</span>`:""}`):""}
+      ${tile("Low readings",String(lowAll),lowAll?`finger-prick readings under 4 in this period<br>worth mentioning to the GP`:"no finger-prick readings under 4")}
+    </div></div>`);
+
+  /* band 3: outcomes (bloods) */
+  const L=(D.labs||[]).slice().sort((a,b)=>a.date<b.date?-1:1);
+  const LF=[["hba1c","HbA1c","%","under 7"],["fg","Fasting glucose (lab)","mmol/L","4 to 7"],["ldl","LDL","mmol/L","under 2.5"],["tg","Triglycerides","mmol/L","under 2"],
+    ["ggt","GGT","U/L","under 50"],["alt","ALT","U/L","under 40"],["ferritin","Ferritin","ug/L","under 300"],["egfr","eGFR","","over 90"]];
+  h.push(`<div class="band"><div class="eyebrow">3 · Outcomes</div><h2>Blood results</h2>
+    <div class="lede">The numbers the plan is aiming at. HbA1c reflects roughly the last three months, so the retest shows direction, not the finish line.</div><div class="card">`);
+  if(L.length){const cols=L.slice(-3), rows=LF.filter(f=>cols.some(l=>typeof l[f[0]]==="number"));
+    h.push(`<div class="tw"><table class="t"><tr><th>Test</th>${cols.map(l=>`<th>${short(l.date)} ${l.date.slice(0,4)}</th>`).join("")}${P&&!L.some(l=>l.date>=P.retest)?`<th>Retest ${short(P.retest)}</th>`:""}<th>Target</th></tr>
+      ${rows.map(f=>`<tr><td style="font-family:inherit">${f[1]} <span class="muted">${f[2]}</span></td>${cols.map((l,i)=>{const v=l[f[0]],p=i?cols[i-1][f[0]]:undefined;
+        return `<td>${typeof v==="number"?(v>=100?Math.round(v):v.toFixed(1)):"—"}${typeof v==="number"&&typeof p==="number"?" "+delta(v,p,f[0]!=="egfr","",v>=100?0:1):""}</td>`}).join("")}
+        ${P&&!L.some(l=>l.date>=P.retest)?`<td class="muted">pending</td>`:""}<td class="muted">${f[3]}</td></tr>`).join("")}</table></div>`);
+  } else h.push(`<div class="muted">No blood results saved yet. Add them on the dashboard.</div>`);
+  h.push(`</div></div>`);
+
+  /* band 4: trends */
+  const wkRow=W.map(wk=>{const dd=wk.days, lg=dd.filter(logged);
+    const r=id=>{const hb=HABITS.find(x=>x.id===id);const c=habitDaily(hb,dd).c;const b=c.y+c.n+c.u;return b?c.y/b*100:null};
+    const sl=dd.map(k=>day(k).sleep).filter(v=>typeof v==="number");
+    const bp=bpAvg(dd), wt=weightsIn(dd).pop(), cgw=typeof cgmStats==="function"?cgmStats(D.cgm,dd):null;
+    return {wk,lg:lg.length,n:dd.length,meds:(r("am")!=null&&r("pm")!=null)?(r("am")+r("pm"))/2:null,walk:r("walk"),af:r("af"),food:r("food"),
+      sleep:mean(sl),fast:mean(collect(dd,["f"])),after:mean(collect(dd,["a"])),bp,wt:wt?wt.v:null,tir:cgw?cgw.inR*100:null}});
+  const fv=wkRow.map(r=>r.fast).filter(v=>v!=null), fy1=Math.max(10,Math.ceil(Math.max(...fv,0)+1)), fy0=Math.max(0,Math.min(4,Math.floor(Math.min(...fv,99)-1)));
+  h.push(`<div class="band"><div class="eyebrow">4 · Trends</div><h2>Inputs against outputs, week by week</h2>
+    <div class="lede">The two charts share the same weeks, so you can read down: did a week with more meds, walks and alcohol-free days come with a lower fasting average?</div>
+    <div class="card"><div class="eyebrow">Inputs · % of logged days</div>
+      ${weekChart(wkRow,{label:"Weekly input rates",h:170,y0:0,y1:100,ticks:[0,50,100],fmt:v=>Math.round(v)+"%",series:[
+        {name:"Meds",v:r=>r.meds,c:COL.y,bars:true,slot:0,of:3},{name:"Walks",v:r=>r.walk,c:COL.s3,bars:true,slot:1,of:3},{name:"Alcohol-free",v:r=>r.af,c:COL.purple,bars:true,slot:2,of:3}]})}
+      ${legend([[COL.y,"Meds (morning and night)"],[COL.s3,"Walk after dinner"],[COL.purple,"Alcohol-free"]])}
+      <div class="eyebrow" style="margin-top:18px">Outputs · fasting glucose, weekly average</div>
+      ${fv.length?weekChart(wkRow,{label:"Weekly fasting glucose",h:170,y0:fy0,y1:fy1,ticks:[fy0,Math.round((fy0+fy1)/2),fy1],fmt:v=>(+v).toFixed(v%1?1:0),band:T.fast,series:[{name:"Fasting",v:r=>r.fast,c:COL.n}]})
+        +legend([[COL.n,"Fasting glucose (mmol/L)",1]]):`<div class="muted" style="margin-top:8px">No fasting readings yet.</div>`}
+    </div>
+    <div class="card"><div class="eyebrow">Week table</div><div class="tw"><table class="t" style="margin-top:6px">
+      <tr><th>Week</th><th>Logged</th><th>Meds</th><th>Walks</th><th>Alc-free</th><th>Food &lt;10am</th><th>Sleep</th><th>Fasting</th><th>2h after</th><th>BP</th><th>kg</th>${cg?"<th>TIR</th>":""}</tr>
+      ${wkRow.map(r=>`<tr><td>W${r.wk.n} <span class="muted">${short(r.wk.days[0])}</span></td><td>${r.lg}/${r.n}</td>
+        ${["meds","walk","af","food"].map(k=>`<td>${r[k]==null?"—":Math.round(r[k])+"%"}</td>`).join("")}
+        <td>${r.sleep==null?"—":r.sleep.toFixed(1)+"h"}</td><td>${f1(r.fast)}</td><td>${f1(r.after)}</td><td>${r.bp?r.bp.s+"/"+r.bp.d:"—"}</td><td>${r.wt==null?"—":r.wt.toFixed(1)}</td>${cg?`<td>${r.tir==null?"—":Math.round(r.tir)+"%"}</td>`:""}</tr>`).join("")}
+    </table></div><div class="note">Input rates are out of logged days that week. This table is the accessible version of the charts above.</div></div>`);
+
+  /* what lines up */
+  const LU=lineUp(ds);
+  h.push(`<div class="card"><div class="eyebrow">What lines up with your fasting number</div>
+    <div class="lu">${LU.map(x=>{const ok=x.ny>=3&&x.nn>=3, diff=ok?x.mn-x.my:null, mx=Math.max(x.my||0,x.mn||0,10);
+      return `<div style="border:1px solid var(--line);border-radius:6px;padding:12px 14px">
+        <div style="font-size:15px">${esc(x.l)}</div>
+        <div class="mono" style="font-size:12px;margin-top:8px">Yes: ${f1(x.my)} <span class="muted">(${x.ny} day${x.ny===1?"":"s"})</span></div>
+        <div class="bar"><span style="width:${x.my?x.my/mx*100:0}%;background:${COL.y}"></span></div>
+        <div class="mono" style="font-size:12px;margin-top:8px">${esc(x.nl[0].toUpperCase()+x.nl.slice(1))}: ${f1(x.mn)} <span class="muted">(${x.nn} day${x.nn===1?"":"s"})</span></div>
+        <div class="bar"><span style="width:${x.mn?x.mn/mx*100:0}%;background:${COL.muted}"></span></div>
+        <div class="mono muted" style="font-size:11px;margin-top:8px">${ok?(Math.abs(diff)<0.3?"About the same "+x.when:(diff>0?"Fasting "+diff.toFixed(1)+" lower "+x.when+" on yes days":"Fasting "+(-diff).toFixed(1)+" higher "+x.when+" on yes days")):"Needs 3+ days each side before it means anything"}</div></div>`}).join("")}</div>
+    <div class="note">These are averages from your own log, not proof of cause: a week with more walks may also have had better meals. Treat a gap under about 0.5 mmol/L as noise.</div></div></div>`);
+
+  h.push(`<div class="mono muted" style="font-size:11px;margin-top:24px">Printed from Stint ${esc(source)} · ${pretty(today)} ${today.slice(0,4)}</div>`);
+  app.innerHTML=h.join("");
+}
+function summaryLine(ds){
+  const fF=firstLast(ds,k=>gl(k,["f"])), med=habitDaily(HABITS[0],ds).c, mp=habitDaily(HABITS[1],ds).c;
+  const mb=med.y+med.u+mp.y+mp.u, mr=mb?(med.y+mp.y)/mb:null, bits=[];
+  if(mr!=null) bits.push(`Meds ticked on ${Math.round(mr*100)}% of logged doses`);
+  if(fF&&fF.nDays>=8) bits.push(`fasting ${f1(fF.first)} → ${f1(fF.last)}`);
+  return bits.length?bits.join(", ")+".":"Log a few days in Stint and the report fills in.";
+}
+function unlockForm(){
+  const host=location.hostname.endsWith(".github.io")?location.hostname.split(".")[0]+"/stint-data":"";
+  return `<div class="card" style="max-width:520px;margin:40px auto">
+    <div class="eyebrow">Unlock your data</div>
+    <div class="muted" style="font-size:14px;margin-top:8px;line-height:1.5">If the dashboard is already unlocked on this browser, the report opens on its own. Otherwise use the same repo, token and passphrase as Stint's sync.</div>
+    <label><div class="eyebrow" style="font-size:9px;margin-top:14px">Private repo</div><input id="u_repo" class="field" value="${esc(host)}" style="margin-top:4px"></label>
+    <label><div class="eyebrow" style="font-size:9px;margin-top:12px">Token</div><input id="u_tok" type="password" class="field" style="margin-top:4px" placeholder="github_pat_..."></label>
+    <label><div class="eyebrow" style="font-size:9px;margin-top:12px">Passphrase</div><input id="u_pass" type="password" class="field" style="margin-top:4px"></label>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px" class="muted"><input id="u_rem" type="checkbox" checked> Remember on this browser</label>
+    <button class="btn-primary" data-act="unlock" style="margin-top:14px;width:100%">${busy?"Unlocking…":"Unlock"}</button></div>`;
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-act]"); if(!b) return; const a=b.dataset.act;
+  if(a==="range"){range=b.dataset.r;render()}
+  else if(a==="refresh"){load()}
+  else if(a==="print"){window.print()}
+  else if(a==="unlock"){
+    if(busy) return; const r=document.getElementById("u_repo").value,t=document.getElementById("u_tok").value,p=document.getElementById("u_pass").value,m=document.getElementById("u_rem").checked;
+    busy=true; status="Unlocking. Deriving the key takes a few seconds…"; statusErr=false; render();
+    try{await unlock(r,t,p,m)}catch(err){status=err.message||"Couldn't unlock.";statusErr=true;busy=false;render()}
+  }
+});
+window.addEventListener("focus",()=>{if(D&&cfg&&!busy)load()});
+render(); load();
+</script>
+</body>
+</html>

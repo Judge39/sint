@@ -966,6 +966,7 @@ function render(){
     <div class="row" style="justify-content:flex-end;flex-wrap:wrap">
       ${D?`<span class="mono muted" style="font-size:12px">${esc(source)}</span>
         ${["plan","14","30","all"].map(r=>`<button class="btn ${range===r?"on":""}" data-act="range" data-r="${r}">${r==="plan"?"Plan":r==="all"?"All":"Last "+r+"d"}</button>`).join("")}
+        <a class="btn" href="report.html" style="text-decoration:none">Report</a>
         ${cfg?`<button class="btn" data-act="refresh">${busy?"Loading…":"Refresh"}</button><button class="btn" data-act="lock">Lock</button>`:""}`:""}
     </div></div>`);
   if(status) h.push(`<div class="card" style="margin-bottom:16px;border-color:${statusErr?COL.serious:COL.line}"><span style="color:${statusErr?COL.serious:COL.text}">${esc(status)}</span></div>`);
