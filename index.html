@@ -55,6 +55,7 @@ input{font:inherit;}
 </head>
 <body>
 <div id="app"></div>
+<script src="nav.js"></script>
 <script src="sync-core.js"></script>
 <script src="cgm-core.js"></script>
 <script>
@@ -390,6 +391,7 @@ function render(){
 
   const h=[];
   const PH0=planInfo(), PH=PH0&&PH0.dayIn<=PH0.total?PH0:null, hdrDay=PH&&PH.dayIn>0?PH.dayIn:dayN;
+  h.push(`<div style="display:flex;justify-content:center;margin-bottom:14px">${stintNav("log")}</div>`);
   h.push(`<div class="row" style="align-items:flex-end">
     <div><div class="eyebrow">${PH&&PH.dayIn>0?"Plan day":"Day"}</div>
     <div class="mono" style="font-size:40px;font-weight:600;line-height:1;text-shadow:${tglow(C.text,10)}">${String(hdrDay).padStart(3,"0")}${PH&&PH.dayIn>0?`<span style="font-size:16px;color:var(--muted)"> / ${PH.total}</span>`:""}</div></div>
@@ -1079,7 +1081,6 @@ function render(){
       <button class="link" data-act="sync" style="color:${syncCfg?(syncErr?C.amber:C.green):C.muted}">Sync</button>
       <button class="link" data-act="restore">Restore</button>
       <button class="link" data-act="export">Export data</button>
-      <a class="link" href="dashboard.html">Dashboard</a>
       ${backupMsg?`<span class="mono" style="font-size:10px;color:var(--muted)">${backupMsg}</span>`:""}</span>
     <span class="mono" style="font-size:11px;color:${storageOk?C.green:C.red}">
       ${!storageOk?"NOT SAVING":S.lastSave?"saved "+new Date(S.lastSave).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"nothing saved yet"}</span></div>`);

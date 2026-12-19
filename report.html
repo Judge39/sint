@@ -85,6 +85,7 @@ svg text{font-family:var(--mono)}
 </head>
 <body>
 <div id="app"></div>
+<script src="nav.js"></script>
 <script src="sync-core.js"></script>
 <script src="cgm-core.js"></script>
 <script>
@@ -256,12 +257,11 @@ const legend=items=>`<div class="key">${items.map(([c,l,line])=>`<span><i style=
 function render(){
   const app=document.getElementById("app"), h=[];
   h.push(`<div class="row noprint" style="margin-bottom:6px">
-    <div><div class="eyebrow">Stint</div><div style="font-size:22px;font-weight:600;margin-top:2px">Report</div></div>
+    <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap"><div><div class="eyebrow">Stint</div><div style="font-size:22px;font-weight:600;margin-top:2px">Report</div></div>${stintNav("report")}</div>
     <div class="row" style="justify-content:flex-end">
       ${D?`<span class="mono muted" style="font-size:12px">${esc(source)}</span>
       ${["plan","14","30","all"].map(r=>`<button class="btn ${range===r?"on":""}" data-act="range" data-r="${r}">${r==="plan"?"Plan":r==="all"?"All":"Last "+r+"d"}</button>`).join("")}
       <button class="btn" data-act="print">Print</button>`:""}
-      <a class="btn" href="dashboard.html">Dashboard</a>
       ${cfg?`<button class="btn" data-act="refresh">${busy?"Loading…":"Refresh"}</button>`:""}
     </div></div>`);
   if(status) h.push(`<div class="card" style="border-color:${statusErr?COL.serious:"var(--line)"}"><span style="color:${statusErr?COL.serious:"inherit"}">${esc(status)}</span></div>`);
