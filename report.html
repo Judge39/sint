@@ -49,8 +49,8 @@ a{color:var(--purple)}
 .strip{display:flex;flex-wrap:wrap;gap:2px}
 .strip i{width:12px;height:18px;border-radius:2px;display:block}
 .strip i.y{background:var(--y)} .strip i.n{background:var(--n)}
-.strip i.u{background:transparent;box-shadow:inset 0 0 0 1.5px var(--u)}
-.strip i.x{background:transparent;box-shadow:inset 0 0 0 1px var(--grid);opacity:.7;background-image:repeating-linear-gradient(45deg,var(--grid) 0 2px,transparent 2px 5px)}
+.strip i.m{background:transparent;box-shadow:inset 0 0 0 1.5px var(--u)}
+.strip i.o{background:transparent;box-shadow:inset 0 0 0 1px var(--grid);background-image:repeating-linear-gradient(45deg,var(--grid) 0 2px,transparent 2px 5px)}
 .strip i.wk{width:30px}
 .cnt{font-family:var(--mono);font-size:12px;line-height:1.6;text-align:right}
 .cnt b{font-size:20px;font-weight:600}
@@ -187,23 +187,25 @@ function weightJourney(){const p=plan(),a=[];
 
 /* ---------- inputs: each habit says, per day, y (done), n (logged as not done), u (blank on a logged day) or x (day not logged) ---------- */
 const HABITS=[
-  {id:"am",l:()=>"Morning meds",s:()=>labels().am||"",f:ds=>{const x=day(ds);return (x.medsAM??x.meds)?"y":logged(ds)?"u":"x"}},
-  {id:"pm",l:()=>"Night meds",s:()=>labels().pm||"",f:ds=>{const x=day(ds);return (x.medsPM??x.meds)?"y":logged(ds)?"u":"x"}},
+  {id:"am",l:()=>"Morning meds",s:()=>labels().am||"",f:ds=>{const x=day(ds);return (x.medsAM??x.meds)?"y":miss(ds)}},
+  {id:"pm",l:()=>"Night meds",s:()=>labels().pm||"",f:ds=>{const x=day(ds);return (x.medsPM??x.meds)?"y":miss(ds)}},
   {id:"inj",l:()=>labels().weekly||"Weekly injection",s:()=>"once a week",week:1,f:ds=>day(ds).wegovy?"y":null},
-  {id:"fast",l:()=>"Fasting glucose check",s:()=>"before breakfast",f:ds=>gl(ds,["f"]).length?"y":logged(ds)?"u":"x"},
+  {id:"fast",l:()=>"Fasting glucose check",s:()=>"before breakfast",f:ds=>gl(ds,["f"]).length?"y":miss(ds)},
   {id:"bp",l:()=>"Blood pressure check",s:()=>"target twice a week",week:2,f:ds=>day(ds).bp?"y":null},
   {id:"wt",l:()=>"Weigh-in",s:()=>"once a week",week:1,f:ds=>typeof day(ds).wt==="number"?"y":null},
-  {id:"walk",l:()=>"Walk after dinner",s:()=>"10 to 15 min",f:ds=>day(ds).walk?"y":logged(ds)?"u":"x"},
-  {id:"af",l:()=>"Alcohol-free",s:()=>"0 drinks logged",f:ds=>{const x=day(ds);return x.drinks===0?"y":typeof x.drinks==="number"?"n":logged(ds)?"u":"x"}},
-  {id:"food",l:()=>"Ate something real before 10am",s:()=>"",f:ds=>day(ds).food?"y":logged(ds)?"u":"x"},
-  {id:"sleep",l:()=>"Slept 7 hours or more",s:()=>"night before",f:ds=>{const x=day(ds);return typeof x.sleep==="number"?(x.sleep>=7?"y":"n"):logged(ds)?"u":"x"}},
+  {id:"walk",l:()=>"Walk after dinner",s:()=>"10 to 15 min",f:ds=>day(ds).walk?"y":miss(ds)},
+  {id:"af",l:()=>"Alcohol-free",s:()=>"0 drinks logged",f:ds=>{const x=day(ds);return x.drinks===0?"y":typeof x.drinks==="number"?"n":miss(ds)}},
+  {id:"food",l:()=>"Ate something real before 10am",s:()=>"",f:ds=>day(ds).food?"y":miss(ds)},
+  {id:"sleep",l:()=>"Slept 7 hours or more",s:()=>"night before",f:ds=>{const x=day(ds);return typeof x.sleep==="number"?(x.sleep>=7?"y":"n"):miss(ds)}},
 ];
+/* anything not done on a past day counts as missed (past days can be fixed in Stint); today stays open */
+function miss(ds){return ds>=today?"o":"m"}
 const NWORD={af:"had drinks",sleep:"under 7h"};
-function habitDaily(h,ds){const c={y:0,n:0,u:0,x:0};const cells=ds.map(k=>{const s=h.f(k);c[s]++;return s});return {c,cells}}
+function habitDaily(h,ds){const c={y:0,n:0,m:0,o:0};const cells=ds.map(k=>{const s=h.f(k);c[s]++;return s});return {c,cells}}
 function habitWeekly(h,ds){
   return weeks(ds).map(w=>{const hits=w.days.filter(k=>h.f(k)==="y").length, anyLog=w.days.some(logged);
-    const full=w.days.length===7;
-    return {w,hits,s:hits>=h.week?"y":!anyLog?"x":"u",partial:!full}});
+    const open=w.days[w.days.length-1]>=today;
+    return {w,hits,s:hits>=h.week?"y":open?"o":"m",partial:w.days.length<7}});
 }
 
 /* ---------- outputs ---------- */
@@ -223,11 +225,11 @@ function lineUp(ds){
   const nextF=k=>{const v=gl(addDays(k,1),["f"]);return v.length?mean(v):null};
   const sameF=k=>{const v=gl(k,["f"]);return v.length?mean(v):null};
   const defs=[
-    {l:"Night meds ticked",yes:k=>HABITS[1].f(k)==="y",no:k=>HABITS[1].f(k)==="u",val:nextF,when:"next morning",nl:"not ticked"},
-    {l:"Walk after dinner",yes:k=>day(k).walk,no:k=>logged(k)&&!day(k).walk,val:nextF,when:"next morning",nl:"no walk ticked"},
+    {l:"Night meds ticked",yes:k=>HABITS[1].f(k)==="y",no:k=>HABITS[1].f(k)==="m",val:nextF,when:"next morning",nl:"missed"},
+    {l:"Walk after dinner",yes:k=>day(k).walk,no:k=>k<today&&!day(k).walk,val:nextF,when:"next morning",nl:"no walk"},
     {l:"Alcohol-free day",yes:k=>day(k).drinks===0,no:k=>day(k).drinks>0,val:nextF,when:"next morning",nl:"drinks logged"},
     {l:"Slept 7h or more",yes:k=>day(k).sleep>=7,no:k=>typeof day(k).sleep==="number"&&day(k).sleep<7,val:sameF,when:"that morning",nl:"under 7h"},
-    {l:"Ate before 10am",yes:k=>day(k).food,no:k=>logged(k)&&!day(k).food,val:nextF,when:"next morning",nl:"not ticked"},
+    {l:"Ate before 10am",yes:k=>day(k).food,no:k=>k<today&&!day(k).food,val:nextF,when:"next morning",nl:"not ticked"},
   ];
   return defs.map(d=>{const Y=[],N=[];ds.forEach(k=>{const v=d.val(k);if(v==null)return;if(d.yes(k))Y.push(v);else if(d.no(k))N.push(v)});
     return Object.assign({},d,{my:mean(Y),mn:mean(N),ny:Y.length,nn:N.length})});
@@ -281,29 +283,29 @@ function render(){
       <div><div class="mono" style="font-size:28px;font-weight:600">${N-nLog}</div><div class="mono muted" style="font-size:12px">days with nothing logged</div></div>
       ${P?`<div><div class="mono" style="font-size:28px;font-weight:600">${Math.max(P.left,0)}</div><div class="mono muted" style="font-size:12px">days to the retest (${pretty(P.retest)})</div></div>`:""}
     </div>
-    <div class="note">Days with nothing logged are shown separately and left out of the rates, so a day you didn't open Stint doesn't count as a missed dose. On a logged day, a box left unticked could be a miss or a forgotten tick: Stint can't tell those apart, so they're shown as "not ticked", not "missed".</div>
+    <div class="note">Anything not ticked on a past day counts as missed, including days with nothing logged. If you took it and forgot to tick, go back to that day in Stint and tick it: the report updates. Today isn't counted until it's over.</div>
   </div>`);
 
   /* band 1: inputs */
   h.push(`<div class="band"><div class="eyebrow">1 · Inputs</div><h2>What you did</h2>
-    <div class="lede">Rates are out of the days you logged. Each square is one day, oldest on the left; weekly habits show one block per week.</div>
+    <div class="lede">Rates are out of every finished day in the period. Each square is one day, oldest on the left; weekly habits show one block per week.</div>
     <div class="card">`);
   HABITS.forEach(hb=>{
     if(hb.week){
-      const R=habitWeekly(hb,ds), done=R.filter(r=>r.s==="y").length, judged=R.filter(r=>r.s!=="x"&&!(r.partial&&r.s!=="y")).length;
+      const R=habitWeekly(hb,ds), done=R.filter(r=>r.s==="y").length, judged=R.filter(r=>r.s!=="o").length;
       const total=ds.filter(k=>hb.f(k)==="y").length;
       h.push(`<div class="hab"><div class="nm">${esc(hb.l())}<small>${esc(hb.s())}</small></div>
-        <div class="strip">${R.map(r=>`<i class="wk ${r.s}${r.partial&&r.s==="u"?" x":""}" title="Week ${r.w.n} (${short(r.w.days[0])}): ${r.hits} logged${r.partial?" · part week":""}"></i>`).join("")}</div>
-        <div class="cnt"><b>${done}</b> of ${R.length} week${R.length>1?"s":""} on target<br><span class="muted">${total} logged in all${judged?" · "+pc(done,judged)+" of full weeks":""}</span></div></div>`);
+        <div class="strip">${R.map(r=>`<i class="wk ${r.s}" title="Week ${r.w.n} (${short(r.w.days[0])}): ${r.hits} logged${r.s==="o"?" · week still going":r.s==="m"?" · missed":""}"></i>`).join("")}</div>
+        <div class="cnt"><b>${done}</b> of ${R.length} week${R.length>1?"s":""} on target<br><span class="muted">${total} logged in all${judged?" · "+pc(done,judged)+" of finished weeks":""}</span></div></div>`);
     } else {
-      const {c,cells}=habitDaily(hb,ds), base=c.y+c.n+c.u;
+      const {c,cells}=habitDaily(hb,ds), base=c.y+c.n+c.m;
       h.push(`<div class="hab"><div class="nm">${esc(hb.l())}<small>${esc(hb.s())}</small></div>
-        <div class="strip">${cells.map((s,i)=>`<i class="${s}" title="${pretty(ds[i])}: ${({y:"done",n:NWORD[hb.id]||"no",u:"not ticked",x:"nothing logged"})[s]}"></i>`).join("")}</div>
-        <div class="cnt"><b>${pc(c.y,base)}</b> of logged days<br><span class="muted">${c.y} done${c.n?" · "+c.n+" "+(NWORD[hb.id]||"no"):""} · ${c.u} not ticked · ${c.x} no log</span></div></div>`);
+        <div class="strip">${cells.map((s,i)=>`<i class="${s}" title="${pretty(ds[i])}: ${({y:"done",n:NWORD[hb.id]||"no",m:"missed",o:"today, not done yet"})[s]}"></i>`).join("")}</div>
+        <div class="cnt"><b>${pc(c.y,base)}</b> of days<br><span class="muted">${c.y} done${c.n?" · "+c.n+" "+(NWORD[hb.id]||"no"):""} · ${c.m} missed${c.o?" · today open":""}</span></div></div>`);
     }
   });
   h.push(`<div class="key"><span><span class="strip"><i class="y"></i></span>Done</span><span><span class="strip"><i class="n"></i></span>Logged as no (drinks, short sleep)</span>
-    <span><span class="strip"><i class="u"></i></span>Not ticked on a logged day</span><span><span class="strip"><i class="x"></i></span>Nothing logged that day</span></div></div></div>`);
+    <span><span class="strip"><i class="m"></i></span>Missed</span><span><span class="strip"><i class="o"></i></span>Today or this week, still open</span></div></div></div>`);
 
   /* band 2: outputs */
   const fF=firstLast(ds,k=>gl(k,["f"])), fA=firstLast(ds,k=>gl(k,["a"]));
@@ -327,6 +329,8 @@ function render(){
       ${tile("Low readings",String(lowAll),lowAll?`finger-prick readings under 4 in this period<br>worth mentioning to the GP`:"no finger-prick readings under 4")}
     </div></div>`);
 
+  h.push(symptomsCard(ds));
+
   /* band 3: outcomes (bloods) */
   const L=(D.labs||[]).slice().sort((a,b)=>a.date<b.date?-1:1);
   const LF=[["hba1c","HbA1c","%","under 7"],["fg","Fasting glucose (lab)","mmol/L","4 to 7"],["ldl","LDL","mmol/L","under 2.5"],["tg","Triglycerides","mmol/L","under 2"],
@@ -343,7 +347,7 @@ function render(){
 
   /* band 4: trends */
   const wkRow=W.map(wk=>{const dd=wk.days, lg=dd.filter(logged);
-    const r=id=>{const hb=HABITS.find(x=>x.id===id);const c=habitDaily(hb,dd).c;const b=c.y+c.n+c.u;return b?c.y/b*100:null};
+    const r=id=>{const hb=HABITS.find(x=>x.id===id);const c=habitDaily(hb,dd).c;const b=c.y+c.n+c.m;return b?c.y/b*100:null};
     const sl=dd.map(k=>day(k).sleep).filter(v=>typeof v==="number");
     const bp=bpAvg(dd), wt=weightsIn(dd).pop(), cgw=typeof cgmStats==="function"?cgmStats(D.cgm,dd):null;
     return {wk,lg:lg.length,n:dd.length,meds:(r("am")!=null&&r("pm")!=null)?(r("am")+r("pm"))/2:null,walk:r("walk"),af:r("af"),food:r("food"),
@@ -351,7 +355,7 @@ function render(){
   const fv=wkRow.map(r=>r.fast).filter(v=>v!=null), fy1=Math.max(10,Math.ceil(Math.max(...fv,0)+1)), fy0=Math.max(0,Math.min(4,Math.floor(Math.min(...fv,99)-1)));
   h.push(`<div class="band"><div class="eyebrow">4 · Trends</div><h2>Inputs against outputs, week by week</h2>
     <div class="lede">The two charts share the same weeks, so you can read down: did a week with more meds, walks and alcohol-free days come with a lower fasting average?</div>
-    <div class="card"><div class="eyebrow">Inputs · % of logged days</div>
+    <div class="card"><div class="eyebrow">Inputs · % of days</div>
       ${weekChart(wkRow,{label:"Weekly input rates",h:170,y0:0,y1:100,ticks:[0,50,100],fmt:v=>Math.round(v)+"%",series:[
         {name:"Meds",v:r=>r.meds,c:COL.y,bars:true,slot:0,of:3},{name:"Walks",v:r=>r.walk,c:COL.s3,bars:true,slot:1,of:3},{name:"Alcohol-free",v:r=>r.af,c:COL.purple,bars:true,slot:2,of:3}]})}
       ${legend([[COL.y,"Meds (morning and night)"],[COL.s3,"Walk after dinner"],[COL.purple,"Alcohol-free"]])}
@@ -364,7 +368,7 @@ function render(){
       ${wkRow.map(r=>`<tr><td>W${r.wk.n} <span class="muted">${short(r.wk.days[0])}</span></td><td>${r.lg}/${r.n}</td>
         ${["meds","walk","af","food"].map(k=>`<td>${r[k]==null?"—":Math.round(r[k])+"%"}</td>`).join("")}
         <td>${r.sleep==null?"—":r.sleep.toFixed(1)+"h"}</td><td>${f1(r.fast)}</td><td>${f1(r.after)}</td><td>${r.bp?r.bp.s+"/"+r.bp.d:"—"}</td><td>${r.wt==null?"—":r.wt.toFixed(1)}</td>${cg?`<td>${r.tir==null?"—":Math.round(r.tir)+"%"}</td>`:""}</tr>`).join("")}
-    </table></div><div class="note">Input rates are out of logged days that week. This table is the accessible version of the charts above.</div></div>`);
+    </table></div><div class="note">Input rates are out of the finished days that week. This table is the accessible version of the charts above.</div></div>`);
 
   /* what lines up */
   const LU=lineUp(ds);
@@ -382,10 +386,35 @@ function render(){
   h.push(`<div class="mono muted" style="font-size:11px;margin-top:24px">Printed from Stint ${esc(source)} · ${pretty(today)} ${today.slice(0,4)}</div>`);
   app.innerHTML=h.join("");
 }
+/* symptoms, lined up with injection days and fasting glucose */
+const SX=[["nausea","Nausea","#F5A524"],["vomit","Vomited","#dc3c3d"],["low","Low sugar","#A17BFF"],["reflux","Reflux","#00a888"]];
+function symptomsCard(ds){
+  const sx=k=>(day(k).sx||[]);
+  const total=ds.reduce((t,k)=>t+sx(k).length,0);
+  const inj=Object.keys(days()).filter(k=>day(k).wegovy).sort();
+  const since=k=>{let l=null;inj.forEach(i=>{if(i<=k)l=i});return l?between(l,k):null};
+  const cell=(k,inner,c,tip)=>`<i title="${esc(tip)}" style="width:12px;height:18px;border-radius:2px;display:flex;align-items:center;justify-content:center;font:600 9px/1 var(--mono);color:#fff;${c?"background:"+c:"box-shadow:inset 0 0 0 1px var(--grid)"}">${inner||""}</i>`;
+  const row=(lab,fn)=>`<div style="display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center;margin-top:6px"><div style="font-size:13px">${lab}</div><div class="strip">${ds.map(fn).join("")}</div></div>`;
+  let s=`<div class="card"><div class="row"><div class="eyebrow">Symptoms, injection days and fasting</div><span class="mono muted" style="font-size:12px">${total} symptom${total===1?"":"s"} logged</span></div>`;
+  if(!total){s+=`<div class="muted" style="font-size:14px;margin-top:8px">No symptoms logged in this period. Tap them in Stint when they happen and they'll line up here.</div></div>`;return s}
+  s+=row(esc(labels().weekly||"Weekly injection"),k=>cell(k,"",day(k).wegovy?COL.y:null,pretty(k)+(day(k).wegovy?": injection":"")));
+  SX.forEach(([key,l,c])=>{if(!ds.some(k=>sx(k).some(x=>x.k===key)))return;
+    s+=row(l,k=>{const e=sx(k).filter(x=>x.k===key);return cell(k,e.length>1?e.length:"",e.length?c:null,pretty(k)+": "+(e.length?e.length+"× "+l.toLowerCase()+(e.some(x=>x.t)?" ("+e.map(x=>x.t).filter(Boolean).join(", ")+")":""):"none"))})});
+  s+=row("Fasting glucose",k=>{const v=gl(k,["f"]);const m=v.length?mean(v):null;
+    return cell(k,"",m==null?null:m<4?COL.crit:m<=T.fast[1]?COL.good:m<=10?COL.warn:COL.serious,pretty(k)+": "+(m==null?"no reading":f1(m)))});
+  /* by days since the injection */
+  const B=[["Injection day",0,0],["Day 1 after",1,1],["Day 2 after",2,2],["Days 3 to 6",3,6]];
+  if(inj.length){
+    s+=`<div class="tw"><table class="t" style="margin-top:14px"><tr><th>Days since injection</th><th>Days</th>${SX.map(x=>`<th>${x[1]}</th>`).join("")}</tr>
+      ${B.map(([l,a,b])=>{const dd=ds.filter(k=>{const n=since(k);return n!=null&&n>=a&&n<=b&&k<=today});
+        return `<tr><td style="font-family:inherit">${l}</td><td>${dd.length}</td>${SX.map(([key])=>{const n=dd.reduce((t,k)=>t+sx(k).filter(x=>x.k===key).length,0);return `<td>${n||"—"}</td>`}).join("")}</tr>`}).join("")}</table></div>`;
+  }
+  return s+`<div class="note">Lines up symptoms with the weekly injection and the morning number. A cluster in the first couple of days after the injection is the pattern worth showing the GP when the dose comes up.</div></div>`;
+}
 function summaryLine(ds){
   const fF=firstLast(ds,k=>gl(k,["f"])), med=habitDaily(HABITS[0],ds).c, mp=habitDaily(HABITS[1],ds).c;
-  const mb=med.y+med.u+mp.y+mp.u, mr=mb?(med.y+mp.y)/mb:null, bits=[];
-  if(mr!=null) bits.push(`Meds ticked on ${Math.round(mr*100)}% of logged doses`);
+  const mb=med.y+med.m+mp.y+mp.m, mr=mb?(med.y+mp.y)/mb:null, bits=[];
+  if(mr!=null) bits.push(`Meds taken on ${Math.round(mr*100)}% of doses (${med.m+mp.m} missed)`);
   if(fF&&fF.nDays>=8) bits.push(`fasting ${f1(fF.first)} → ${f1(fF.last)}`);
   return bits.length?bits.join(", ")+".":"Log a few days in Stint and the report fills in.";
 }

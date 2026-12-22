@@ -44,6 +44,7 @@ Day record fields (all optional):
 | `bp`, `bpR` | `bp` = `[sys, dia]` average of the readings in `bpR` |
 | `wt` | Weight in kg |
 | `medsAM`, `medsPM`, `wegovy` | Doses taken (`wegovy` = the weekly injection) |
+| `sx` | Symptoms: array of `{ k: "nausea" / "vomit" / "low" / "reflux", t: "HH:MM" or "", id: ms timestamp }`, one entry per tap |
 | `drinks` | Standard drinks (0 = alcohol-free) |
 | `sleep` | Hours slept the night before (4 = 4 or less, 9 = 9 or more) |
 | `walk`, `food`, `teethAM`, `teethPM`, `swap`, `swapWhat`, `noise` | Habits |

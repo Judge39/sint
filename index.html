@@ -305,6 +305,8 @@ function sectorColor(ds){
   const g=am+pm+(on?1:0)+(d.swap?1:0)+(d.teethAM?1:0)+(d.teethPM?1:0)+(d.food?1:0);
   return g>=7?C.purple:g>=5?C.green:g>=3?C.amber:C.red;
 }
+/* symptoms: key, label, colour */
+const SX=[["nausea","Nausea","#F5A524"],["vomit","Vomited","#E5484B"],["low","Low sugar","#A17BFF"],["reflux","Reflux","#3FB6C4"]];
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function patch(f){
   S.days[viewDate]=Object.assign({},day(),f,{touched:true,_m:Date.now()});
@@ -540,6 +542,19 @@ function render(){
     <span class="mono" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;
       color:${d.food?C.teal:C.muted};text-shadow:${d.food?tglow(C.teal,8):"none"}">${d.food?"Yes":"—"}</span>
   </button>`);
+  /* symptoms: one tap adds a timed entry; tap × to remove one */
+  const sx=d.sx||[];
+  h.push(`<div class="card pad mt2">
+    <div class="row"><span style="font-size:14px">Symptoms</span><span class="mono" style="font-size:10px;color:var(--muted)">tap to log · shows on the report</span></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px">
+      ${SX.map(([k,l,c])=>{const n=sx.filter(x=>x.k===k).length;return `<button data-act="sx" data-k="${k}" style="height:48px;border-radius:4px;
+        border:1px solid ${n?c:C.line};background:${n?c+"1F":"var(--surface)"};display:flex;flex-direction:column;align-items:center;justify-content:center">
+        <span style="font-size:13px">${l}</span><span class="mono" style="font-size:10px;color:${n?c:C.muted};margin-top:2px">${n?"×"+n:"—"}</span></button>`}).join("")}
+    </div>
+    ${sx.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${sx.map((x,i)=>{const t=SX.find(z=>z[0]===x.k)||[x.k,x.k,C.muted];
+      return `<button data-act="sxdel" data-i="${i}" class="mono" style="font-size:11px;padding:4px 8px;border:1px solid ${t[2]}66;border-radius:3px;color:${t[2]}">${t[1]}${x.t?" "+x.t:""} ×</button>`}).join("")}</div>`:""}
+    ${sx.some(x=>x.k==="low")?`<div style="font-size:13px;margin-top:10px;line-height:1.5;color:${C.amber}">Feeling low: check your sugar. Under 4, have fast sugar (juice or jelly beans) and recheck in 15 minutes.</div>`:""}
+  </div>`);
   h.push(`<div class="row mt2"><span></span><button class="link" data-act="editlabels">${editLabels?"Done":"Edit med names"}</button></div>`);
   if(editLabels) h.push(`<div class="card pad mt2">
     <div style="font-size:13px;color:var(--muted);line-height:1.5">Stored on this phone only. Never written to the hosted file.</div>
@@ -1171,6 +1186,9 @@ document.addEventListener("click",e=>{
   else if(a==="med") patch({[b.dataset.k]: !(d[b.dataset.k]??d.meds)});
   else if(a==="wegovy") patch({wegovy:!d.wegovy});
   else if(a==="food") patch({food:!d.food});
+  else if(a==="sx"){const n=new Date(), t=viewDate===today?String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0"):"";
+    patch({sx:(d.sx||[]).concat([{k:b.dataset.k,t,id:Date.now()}])});}
+  else if(a==="sxdel"){const i=parseInt(b.dataset.i,10);const sx=(d.sx||[]).slice();sx.splice(i,1);patch({sx});}
   else if(a==="teeth") patch({[b.dataset.k]: !d[b.dataset.k]});
   else if(a==="noise") patch({noise:parseInt(b.dataset.n,10)});
   else if(a==="clearnoise") patch({noise:null});
