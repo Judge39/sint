@@ -404,7 +404,7 @@ function cgmCard(){
         <rect x="${x}" y="${0}" width="${bw}" height="${Math.max(yA-1,0)}" fill="${COL.warn}" opacity=".85"/>
         <rect x="${x}" y="${yA+1}" width="${bw}" height="${Math.max(yI-2,0)}" fill="${COL.good}"/>
         <rect x="${x}" y="${yA+yI+1}" width="${bw}" height="${Math.max(yB-1,0)}" fill="${COL.crit}"/>
-        ${b.k===cgmDay?`<rect x="${x}" y="100" width="${bw}" height="3" rx="1.5" fill="${COL.text||"#E8EAF0"}"/>`:""}</g>`}).join("")}</svg>`;
+        ${b.k===cgmDay?`<rect x="${x-1}" y="-1" width="${bw+2}" height="${98}" fill="none" stroke="${COL.text||"#E8EAF0"}" stroke-width="1.5" rx="1"/><rect x="${x}" y="100" width="${bw}" height="4" rx="1.5" fill="${COL.text||"#E8EAF0"}"/>`:""}</g>`}).join("")}</svg>`;
   return `<div class="card" style="margin-top:16px">
     <div class="row"><span class="eyebrow">Libre sensor</span><span class="mono muted" style="font-size:11px">data to ${pretty(last)} · range 3.9–10 mmol/L</span></div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:12px;align-items:end">
@@ -419,10 +419,11 @@ function cgmCard(){
     <div style="margin-top:16px" class="mono muted"><span style="font-size:11px">DAILY TIME IN RANGE · tap a day to see its trace</span></div>
     <div style="margin-top:6px">${barSvg}</div>
     <div class="legend"><span><i style="background:${COL.warn}"></i>over 10</span><span><i style="background:${COL.good}"></i>in range</span><span><i style="background:${COL.crit}"></i>under 3.9</span></div>
-    <div class="row" style="margin-top:16px"><span class="mono" style="font-size:12px">${pretty(cgmDay)}</span>
+    <div class="row" style="margin-top:16px"><span><span class="mono" style="font-size:15px;font-weight:600">${pretty(cgmDay)}</span>${cgmDay!==last?` <button class="btn" data-act="cgmlatest" style="padding:2px 8px;margin-left:8px">Back to latest</button>`:""}</span>
       <span class="mono muted" style="font-size:11px">${sd?`avg ${sd.mean.toFixed(1)} · ${pct(sd.inR)} in range · ${sd.min.toFixed(1)}–${sd.max.toFixed(1)}`:""}</span></div>
     <div id="cgmtrace" style="position:relative;margin-top:6px"></div>
-    <div class="legend"><span><i style="background:${COL.s1}"></i>${short(cgmDay)}</span><span><i style="background:${COL.muted};opacity:.5"></i>the 6 days before</span><span><i class="dot" style="background:${COL.s2}"></i>finger-prick / logged readings</span></div>
+    <div class="legend"><span><i style="background:${COL.s1}"></i>${short(cgmDay)}</span><span><i style="background:${COL.muted};opacity:.5"></i>the 6 days before</span><span><i class="dot" style="background:${COL.s2}"></i>finger-prick readings (faint: the 6 days before; hollow: no time set, fasting shown at 7am)</span></div>
+    <div id="cgmuntimed" class="mono muted" style="font-size:11px;margin-top:4px"></div>
   </div>`;
 }
 function drawCgm(){
@@ -432,14 +433,22 @@ function drawCgm(){
   const X=min=>m.l+min/1440*iw, Y=v=>m.t+ih-(Math.min(Math.max(v,2),18)-2)/16*ih;
   const line=a=>a.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ");
   const ghosts=[1,2,3,4,5,6].map(i=>cg[addDays(cgmDay,-i)]).filter(a=>a&&a.length>1);
-  const logged=((days()[cgmDay]||{}).glu||[]).filter(r=>r.t).map(r=>{const [h,mi]=r.t.split(":").map(Number);return [h*60+mi,r.v]});
+  /* finger-prick readings: timed ones at their time; an untimed fasting reading sits at 7am as a hollow dot; other untimed ones are listed below */
+  const placed=ds=>((days()[ds]||{}).glu||[]).map(r=>{const m=/^(\d{1,2}):(\d{2})/.exec(r.t||"");
+    return m?{min:+m[1]*60+ +m[2],v:r.v,timed:true,k:r.k}:r.k==="f"?{min:420,v:r.v,timed:false,k:r.k}:null}).filter(Boolean);
+  const logged=placed(cgmDay);
+  const ghostDots=[1,2,3,4,5,6].flatMap(i=>placed(addDays(cgmDay,-i)));
+  const untimed=((days()[cgmDay]||{}).glu||[]).filter(r=>!/^\d{1,2}:\d{2}/.test(r.t||"")&&r.k!=="f");
+  const un=document.getElementById("cgmuntimed");
+  if(un) un.textContent=untimed.length?"No time set, so not drawn: "+untimed.map(r=>({b:"before meal",a:"2h after",o:"other"}[r.k]||r.k)+" "+r.v.toFixed(1)).join(", "):"";
   el.innerHTML=`<svg width="${W}" height="${H}" style="display:block">
     <rect x="${m.l}" y="${Y(CGM_HIGH)}" width="${iw}" height="${Y(CGM_LOW)-Y(CGM_HIGH)}" fill="${COL.good}" opacity=".10"/>
     ${[4,6,8,10,12,14,16].map(v=>`<line x1="${m.l}" x2="${m.l+iw}" y1="${Y(v)}" y2="${Y(v)}" stroke="${COL.grid}"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end" font-size="10" fill="${COL.muted}" font-family="var(--mono)">${v}</text>`).join("")}
     ${[0,3,6,9,12,15,18,21,24].map(h=>`<text x="${X(h*60)}" y="${H-6}" text-anchor="middle" font-size="10" fill="${COL.muted}" font-family="var(--mono)">${h===0||h===24?"12a":h===12?"12p":h<12?h+"a":(h-12)+"p"}</text>`).join("")}
     ${ghosts.map(a=>`<polyline fill="none" stroke="${COL.muted}" stroke-opacity=".35" stroke-width="1.2" points="${line(a)}"/>`).join("")}
     ${pts.length>1?`<polyline fill="none" stroke="${COL.s1}" stroke-width="2" stroke-linejoin="round" points="${line(pts)}"/>`:""}
-    ${logged.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4.5" fill="${COL.s2}" stroke="${COL.surface}" stroke-width="2"/>`).join("")}
+    ${ghostDots.map(p=>`<circle cx="${X(p.min)}" cy="${Y(p.v)}" r="3" fill="${p.timed?COL.s2:"none"}" stroke="${COL.s2}" stroke-width="1.2" opacity=".5"/>`).join("")}
+    ${logged.map(p=>`<circle class="fp" cx="${X(p.min)}" cy="${Y(p.v)}" r="4.5" fill="${p.timed?COL.s2:COL.surface}" stroke="${p.timed?COL.surface:COL.s2}" stroke-width="2"><title>${p.v.toFixed(1)} mmol/L${p.timed?" at "+cgmHM(p.min):" (no time set, shown at 7am)"}</title></circle>`).join("")}
     <line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" stroke="${COL.text||"#E8EAF0"}" opacity="0"/>
     <circle class="xd" r="4" fill="${COL.s1}" opacity="0"/>
     <rect class="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg>`;
@@ -1222,6 +1231,7 @@ document.addEventListener("click",async e=>{
   if(a==="range"){range=b.dataset.r;render()}
   else if(a==="refresh"){load()}
   else if(a==="lock"){lock()}
+  else if(a==="cgmlatest"){cgmDay=null;render()}
   else if(a==="allrecs"){showAllRecs=!showAllRecs;render()}
   else if(a==="labopen"){labOpen=!labOpen;render()}
   else if(a==="print"){window.print()}
