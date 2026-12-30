@@ -61,7 +61,7 @@ input{font:inherit;}
 <script>
 /* ---------------- constants ---------------- */
 const KEY = "stint-data-v1";
-const VERSION = "3.6";
+const VERSION = "3.7";
 
 const C = {line:"#2C3340",purple:"#A17BFF",green:"#3FBF7F",amber:"#F5A524",red:"#E5484B",
            teal:"#3FB6C4",text:"#E8EAF0",muted:"#79839A",surface:"#1B202B"};
@@ -383,6 +383,7 @@ function render(){
   const lastW=wDays.length?wDays[wDays.length-1]:null;
   const sinceW=lastW?between(lastW,today):null;
   const wDue=sinceW===null||sinceW>=7;
+  const wNext=lastW?addDays(lastW,7):null;
 
   const last28=[]; for(let i=27;i>=0;i--) last28.push(addDays(today,-i));
   const dd=last28.filter(k=>S.days[k]&&typeof S.days[k].drinks==="number");
@@ -459,7 +460,7 @@ function render(){
     if(P.week===1||d.bp||bpWeek<2||sat)
       items.push({l:"Blood pressure",s:P.week===1?"daily in week 1":"twice a week · "+bpWeek+" this week",on:!!d.bp,act:"goto",to:"sys"});
     if(sat||typeof d.wt==="number") items.push({l:"Weigh-in",s:"Saturday",on:typeof d.wt==="number",act:"goto",to:"wt"});
-    if(wDue||d.wegovy) items.push({l:labels0().weekly||"Weekly injection",s:"Friday",on:!!d.wegovy,act:"wegovy"});
+    if(wDue||d.wegovy) items.push({l:labels0().weekly||"Weekly injection",s:d.wegovy?"done":wNext?"due "+pretty(wNext):"once a week",on:!!d.wegovy,act:"wegovy"});
     items.push({l:"Walk after dinner",s:"10 to 15 min",on:!!d.walk,act:"walk"});
     items.push({l:"Night meds",s:labels0().pm,on:!!(d.medsPM??d.meds),act:"med",k:"medsPM"});
     items.push({l:"Alcohol-free",s:typeof d.drinks==="number"&&d.drinks>0?d.drinks+" logged":"",on:d.drinks===0,act:"af"});
@@ -570,10 +571,11 @@ function render(){
     border-color:${d.wegovy?C.green:wDue?C.amber:C.line};
     background:${d.wegovy?"#16241E":"var(--surface)"};
     box-shadow:${d.wegovy?glow(C.green,10):wDue?glow(C.amber,8):"none"}">
-    <span style="font-size:14px">${labels.weekly||"Weekly meds"} <span class="mono" style="font-size:9px;color:var(--muted)">weekly</span></span>
-    <span class="mono" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    <span style="text-align:left"><span style="font-size:14px">${labels.weekly||"Weekly meds"} <span class="mono" style="font-size:9px;color:var(--muted)">weekly</span></span>
+      ${lastW?`<span class="mono" style="display:block;font-size:11px;color:var(--muted);margin-top:4px">Last ${pretty(lastW)} · Next ${pretty(wNext)}</span>`:""}</span>
+    <span class="mono" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;
       color:${d.wegovy?C.green:wDue?C.amber:C.muted}">
-      ${d.wegovy?"Injected":sinceW===null?"Not logged":wDue?"Due":(7-sinceW)+"d"}</span></button>`);
+      ${d.wegovy?"Injected":sinceW===null?"Not logged":wDue?"Due":"Due in "+(7-sinceW)+"d"}</span></button>`);
 
   /* drinks */
   h.push(`<div class="card pad mt2">
