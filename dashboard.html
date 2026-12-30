@@ -123,6 +123,7 @@ a{color:var(--purple)}
 <script src="nav.js"></script>
 <script src="sync-core.js"></script>
 <script src="cgm-core.js"></script>
+<script src="shot-core.js"></script>
 <script>
 /* Stint dashboard. Reads the encrypted sync file, decrypts it in this browser, and shows the 45-day plan.
    No data, keys or tokens are stored in this file. */
@@ -1009,6 +1010,10 @@ function render(){
       <div style="margin-top:10px">${(()=>{const W=wins();return W.length?W.map(w=>`<div class="win"><span style="color:${COL.good}">✓</span><span>${esc(w)}</span></div>`).join("")
         :`<div class="muted" style="font-size:14px">Your wins show up here as the data comes in.</div>`})()}</div>
     </div></div>`);
+
+  h.push(`<div class="card" id="shot" style="margin-top:16px"><div class="row"><span class="eyebrow">${esc((D.medLabels||{}).weekly||"Weekly injection")}</span>
+    <span class="mono muted" style="font-size:12px">day 5 to 7 window</span></div>
+    ${shotHtml(shotInfo(dd,today),pretty,addDays)}</div>`);
 
   h.push(radioCard());
 
