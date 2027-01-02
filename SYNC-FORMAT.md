@@ -34,6 +34,7 @@ Read the file with `GET https://api.github.com/repos/{owner}/{repo}/contents/sti
 | `alc` | `{ perDay, cost, kj }` for the alcohol-free counter |
 | `cgm` | Libre sensor data imported from a LibreView CSV: `{ "YYYY-MM-DD": [[minuteOfDay, mmolL], ...] }`, sorted by minute. Merged as a union (one value per minute), never deleted by sync. Parsing and stats live in cgm-core.js |
 | `medLabels`, `swaps`, `taper`, `claimed` | App settings |
+| `gpq` | Questions for the GP, one per line, typed on the report's GP page |
 | `lastSave` | ms timestamp of the last local save |
 
 Day record fields (all optional):
@@ -41,9 +42,10 @@ Day record fields (all optional):
 | Field | Meaning |
 |---|---|
 | `glu` | Array of `{ v: mmol/L, k: "f" fasting / "b" before meal / "a" 2h after / "o" other, t: "HH:MM", n?: optional short note (80 chars max) }` |
-| `bp`, `bpR` | `bp` = `[sys, dia]` average of the readings in `bpR` |
+| `bp`, `bpR` | `bp` = `[sys, dia]` average of the readings in `bpR`. Each `bpR` entry is `[sys, dia, slot?, id?]`: slot `"am"` / `"pm"`, id = ms timestamp. Older entries have only the two numbers |
 | `wt` | Weight in kg |
 | `medsAM`, `medsPM`, `wegovy` | Doses taken (`wegovy` = the weekly injection) |
+| `dose` | Dose in mg of the injection ticked that day, if recorded |
 | `sx` | Symptoms: array of `{ k: "nausea" / "vomit" / "low" / "reflux", t: "HH:MM" or "", id: ms timestamp }`, one entry per tap |
 | `drinks` | Standard drinks (0 = alcohol-free) |
 | `sleep` | Hours slept the night before (4 = 4 or less, 9 = 9 or more) |

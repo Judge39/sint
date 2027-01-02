@@ -8,7 +8,8 @@ function shotInfo(days,today){
   if(!last) return null;
   const n=s=>{const[y,m,d]=s.split("-").map(Number);return Date.UTC(y,m-1,d)/86400000};
   const since=n(today)-n(last);
-  return {last,since,left:SHOT_TO-since,state:since<SHOT_FROM?"wait":since<SHOT_TO?"window":since===SHOT_TO?"last":"over"};
+  const dose=typeof days[last].dose==="number"?days[last].dose:null;
+  return {last,since,dose,left:SHOT_TO-since,state:since<SHOT_FROM?"wait":since<SHOT_TO?"window":since===SHOT_TO?"last":"over"};
 }
 
 /* the numbers block. pretty(ds) -> "Mon 3 Jun", addDays(ds,n) come from the page */
@@ -28,6 +29,6 @@ function shotHtml(i,pretty,addDays){
   return `<div style="display:flex;gap:12px;margin-top:12px;text-align:left">
       ${tile("Since last",i.since,days(i.since)+" ago",c)}
       ${i.left>=0?tile("To go",i.left,days(i.left)+" to day "+SHOT_TO,c):tile("Past day "+SHOT_TO,-i.left,days(-i.left)+" over",c)}
-      ${tile("Taken",wd[1]+" "+wd[2],wd[0],"var(--text)")}</div>
+      ${tile("Taken",wd[1]+" "+wd[2],wd[0]+(i.dose!=null?" · "+i.dose+" mg":""),"var(--text)")}</div>
     <div style="display:flex;gap:6px;margin-top:12px">${cells.join("")}</div>`;
 }

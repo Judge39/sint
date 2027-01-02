@@ -73,7 +73,19 @@ svg text{font-family:var(--mono)}
   .hab{grid-template-columns:1fr;gap:6px}.cnt{text-align:left}
   .strip i{width:9px;height:14px}
 }
+.gp{max-width:800px;margin:0 auto;background:#fff;color:#111;padding:26px 30px;border-radius:4px;font-size:12px;line-height:1.4}
+.gp header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #111;padding-bottom:5px;flex-wrap:wrap}
+.gp header b{font-size:18px}.gp section{margin-top:10px;min-width:0}.gp h3{font-size:12px;margin:0 0 3px;color:#1b4f8a}
+.gp table{width:100%;border-collapse:collapse}.gp td,.gp th{border-top:1px solid #ccc;padding:3px 5px;text-align:right}.gp th{font-weight:600;font-size:10.5px;border-top:none;color:#444}
+.gp td:first-child,.gp th:first-child,.gp .l td:nth-child(2){text-align:left}.gp i{color:#666;font-style:normal;font-size:10.5px}
+.gp p{margin:4px 0}.gp ul,.gp ol{margin:3px 0;padding-left:18px}.gp .two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.gp svg line{stroke:#ddd}.gp svg text{fill:#333;font-size:20px}.gp footer{margin-top:10px;font-size:10px;color:#666}
+.gp textarea{width:100%;font:inherit;font-size:14px;color:#111;background:#f6f7f9;border:1px solid #bbb;border-radius:4px;padding:8px}
+.ponly{display:none}
+@media (max-width:760px){.gp{padding:16px 12px}.gp .two{grid-template-columns:1fr;gap:0}.gp section{overflow-x:auto}}
+@page{size:A4;margin:11mm}
 @media print{
+  .gp{padding:0;max-width:none;font-size:10.5px}.gp .two{grid-template-columns:1fr 1fr;gap:20px}.ponly{display:block}.gp section{break-inside:avoid}
   :root{--bg:#fff;--surface:#fff;--surfaceHi:#fff;--line:#ccc;--grid:#ddd;--text:#000;--muted:#555;--u:#888}
   body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #app{padding:0;max-width:none}
@@ -88,6 +100,7 @@ svg text{font-family:var(--mono)}
 <script src="nav.js"></script>
 <script src="sync-core.js"></script>
 <script src="cgm-core.js"></script>
+<script src="care-core.js"></script>
 <script>
 /* Stint report: what you did (inputs) against what moved (outputs, outcomes), week by week.
    Reads the same encrypted sync file as dashboard.html and decrypts it in this browser.
@@ -111,7 +124,7 @@ const pc=(a,b)=>b?Math.round(a/b*100)+"%":"—";
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const daysIn=(a,b)=>{const o=[];for(let i=0,n=between(a,b);i<=n;i++)o.push(addDays(a,i));return o};
 
-let D=null, cfg=null, source="", status="", statusErr=false, busy=false, range="plan";
+let D=null, cfg=null, source="", status="", statusErr=false, busy=false, range="plan", view=location.hash==="#gp"?"gp":"full", qDirty=false, qMsg="";
 try{cfg=JSON.parse(localStorage.getItem(SYNC_KEY)||"null")}catch(e){}
 
 /* ---------- loading (same sync file and stored key as the dashboard) ---------- */
@@ -261,13 +274,15 @@ function render(){
   h.push(`<div class="row noprint" style="margin-bottom:6px">
     <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap"><div><div class="eyebrow">Stint</div><div style="font-size:22px;font-weight:600;margin-top:2px">Report</div></div>${stintNav("report")}</div>
     <div class="row" style="justify-content:flex-end">
+      ${D?`<button class="btn ${view==="gp"?"on":""}" data-act="view">${view==="gp"?"Full report":"GP page"}</button>`:""}
       ${D?`<span class="mono muted" style="font-size:12px">${esc(source)}</span>
-      ${["plan","14","30","all"].map(r=>`<button class="btn ${range===r?"on":""}" data-act="range" data-r="${r}">${r==="plan"?"Plan":r==="all"?"All":"Last "+r+"d"}</button>`).join("")}
+      ${view==="gp"?"":["plan","14","30","all"].map(r=>`<button class="btn ${range===r?"on":""}" data-act="range" data-r="${r}">${r==="plan"?"Plan":r==="all"?"All":"Last "+r+"d"}</button>`).join("")}
       <button class="btn" data-act="print">Print</button>`:""}
       ${cfg?`<button class="btn" data-act="refresh">${busy?"Loading…":"Refresh"}</button>`:""}
     </div></div>`);
   if(status) h.push(`<div class="card" style="border-color:${statusErr?COL.serious:"var(--line)"}"><span style="color:${statusErr?COL.serious:"inherit"}">${esc(status)}</span></div>`);
   if(!D){h.push(unlockForm());app.innerHTML=h.join("");return}
+  if(view==="gp"){h.push(gpPage());app.innerHTML=h.join("");return}
 
   const ds=period(), W=weeks(ds), P=planInfo(), N=ds.length, nLog=ds.filter(logged).length;
   const WJ=weightJourney();
@@ -386,6 +401,73 @@ function render(){
   h.push(`<div class="mono muted" style="font-size:11px;margin-top:24px">Printed from Stint ${esc(source)} · ${pretty(today)} ${today.slice(0,4)}</div>`);
   app.innerHTML=h.join("");
 }
+/* ---------- one-page GP summary ---------- */
+function doseRows(ds){
+  const runs=doseRuns(days(),today), by=new Map();
+  ds.forEach(k=>{if(k>today)return;const r=runs.filter(x=>x.from<=k).pop();if(!r)return;
+    const e=by.get(r.dose)||{dose:r.dose,n:0,days:0,f:[],sx:{},from:k};e.days++;if(day(k).wegovy)e.n++;e.f.push(...gl(k,["f"]));
+    (day(k).sx||[]).forEach(x=>{e.sx[x.k]=(e.sx[x.k]||0)+1});by.set(r.dose,e)});
+  return [...by.values()].sort((a,b)=>a.from<b.from?-1:1);
+}
+const doseLab=v=>v==null?"Dose not recorded":v+" mg";
+function gpPage(){
+  const P=planInfo(), b=P&&P.retest<today?P.retest:today, a=P?P.st:addDays(today,-29), ds=daysIn(a>b?b:a,b), W=weeks(ds);
+  const lb=labels(), L=(D.labs||[]).slice().sort((x,y)=>x.date<y.date?-1:1).slice(-3);
+  const mm=(fn,ks)=>{const v=[];ks.forEach(k=>v.push(...fn(k)));return mean(v)};
+  const first=ds.slice(0,7), last=ds.slice(-7), sys=k=>day(k).bp?[day(k).bp[0]]:[], dia=k=>day(k).bp?[day(k).bp[1]]:[];
+  const bp=ks=>{const s=mm(sys,ks),d=mm(dia,ks);return s==null?"—":Math.round(s)+"/"+Math.round(d)};
+  const bw=bpWeek(plan(),days(),today), wt=weightsIn(ds), c0=cgmStats(D.cgm,first), c1=cgmStats(D.cgm,last);
+  const wj=weightJourney(), F=k=>gl(k,["f"]), A=k=>gl(k,["a"]);
+  const kv=[["Fasting glucose","mmol/L",f1(mm(F,first)),f1(mm(F,last)),"6–8"],["2h after meals","mmol/L",f1(mm(A,first)),f1(mm(A,last)),"6–10"],
+    ["Blood pressure","home average",bp(first),bp(last),"under 130/80"],
+    ["Weight","kg",wt.length?wt[0].v.toFixed(1):"—",wt.length?wt[wt.length-1].v.toFixed(1):"—",plan().goalKg?"goal "+plan().goalKg:""]];
+  if(c0||c1) kv.push(["Sensor time in range","3.9–10 mmol/L",c0?Math.round(c0.inR*100)+"%":"—",c1?Math.round(c1.inR*100)+"%":"—","over 70%"]);
+  const adh=i=>{const c=habitDaily(HABITS[i],ds).c,n=c.y+c.n+c.m;return pc(c.y,n)+" of days ticked"};
+  const runs=doseRuns(days(),today).filter(r=>r.last>=ds[0]), cur=runs[runs.length-1];
+  const lows=lowList(days(),ds[0],b,today), sens=ds.filter(k=>((D.cgm||{})[k]||[]).some(p=>p[1]<3.9)), sst=cgmStats(D.cgm,ds);
+  const DR=doseRows(ds), sxN=ds.reduce((t,k)=>t+(day(k).sx||[]).length,0);
+  const LF=[["hba1c","HbA1c %"],["fg","Fasting glucose"],["ldl","LDL"],["tg","Triglycerides"],["ggt","GGT"],["alt","ALT"],["ferritin","Ferritin"],["egfr","eGFR"]].filter(f=>L.some(l=>typeof l[f[0]]==="number"));
+  const wk=W.map(w=>({wk:w,f:mm(F,w.days),s:mm(sys,w.days),d:mm(dia,w.days),w:(weightsIn(w.days).pop()||{}).v}));
+  const fv=wk.map(r=>r.f).filter(v=>v!=null), bv=wk.flatMap(r=>[r.s,r.d]).filter(v=>v!=null);
+  const pend=P&&!L.some(l=>l.date>=P.retest), sec=(t,x)=>`<section><h3>${t}</h3>${x}</section>`;
+  return `<div class="noprint note" style="max-width:800px;margin:10px auto">Prints on one A4 page. Add your questions at the bottom first. Tablet names and doses come from "Edit med names" in Stint.</div>
+  <div class="gp"><header><b>Home health summary</b><span>${short(ds[0])} ${ds[0].slice(0,4)} to ${short(b)} ${b.slice(0,4)}${P?" · blood retest "+short(P.retest):""}</span></header>
+  ${sec("Key numbers",`<table><tr><th></th><th>First 7 days</th><th>Last 7 days</th><th>Target</th></tr>${kv.map(r=>`<tr><td>${r[0]} <i>${r[1]}</i></td><td>${r[2]}</td><td><b>${r[3]}</b></td><td>${r[4]}</td></tr>`).join("")}</table>
+    ${bw&&bw.avg?`<p>Structured BP week (${short(bw.from)} to ${short(bw.to)}): <b>${bw.avg[0]}/${bw.avg[1]}</b> from ${bw.used} readings, day 1 left out${bw.enough?"":" (few readings so far)"}. Home averages of 135/85 or more count as high.</p>`:""}
+    ${wj&&wj.lost>=.1?`<p>Weight is down ${wj.lost.toFixed(1)} kg from ${wj.peak.v.toFixed(1)} kg on ${short(wj.peak.d)} ${wj.peak.d.slice(0,4)}.</p>`:""}`)}
+  <div class="two">${sec("Fasting glucose by week",fv.length?weekChart(wk,{label:"Weekly fasting glucose",h:210,y0:Math.min(4,Math.floor(Math.min(...fv)-1)),y1:Math.max(10,Math.ceil(Math.max(...fv)+1)),ticks:[4,6,8,10],fmt:v=>(+v).toFixed(v%1?1:0),band:T.fast,series:[{name:"Fasting",v:r=>r.f,c:COL.y}]}):"<p>No readings.</p>")}
+    ${sec("Blood pressure by week",bv.length?weekChart(wk,{label:"Weekly blood pressure",h:210,y0:Math.min(70,Math.floor(Math.min(...bv)/10)*10),y1:Math.max(150,Math.ceil(Math.max(...bv)/10)*10),ticks:[80,100,130,150],fmt:v=>String(Math.round(v)),series:[{name:"Systolic",v:r=>r.s,c:COL.y},{name:"Diastolic",v:r=>r.d,c:COL.n}]}):"<p>No readings.</p>")}</div>
+  ${L.length?sec("Bloods",`<table><tr><th></th>${LF.map(f=>`<th>${f[1]}</th>`).join("")}</tr>${L.map(l=>`<tr><td>${short(l.date)} ${l.date.slice(0,4)}</td>${LF.map(f=>`<td>${typeof l[f[0]]==="number"?l[f[0]]:"—"}</td>`).join("")}</tr>`).join("")}${pend?`<tr><td>Retest ${short(P.retest)}</td><td colspan="${LF.length}" style="text-align:center">pending</td></tr>`:""}</table>`):""}
+  ${sec("Medicines and doses",`<table class="l"><tr><td>Morning</td><td>${esc(lb.am)||"names not entered"}</td><td>${adh(0)}</td></tr><tr><td>Night</td><td>${esc(lb.pm)||"names not entered"}</td><td>${adh(1)}</td></tr>
+    <tr><td>Weekly</td><td>${esc(lb.weekly)||"Injection"}${cur?": <b>"+(cur.dose==null?"dose not recorded":cur.dose+" mg")+"</b>":""}</td><td>${cur?"last taken "+short(cur.last):"none logged"}</td></tr></table>
+    ${runs.length?`<p>${runs.slice(-4).map(r=>doseLab(r.dose)+": "+r.n+" injection"+(r.n>1?"s":"")+", "+(r.n>1?short(r.from)+" to "+short(r.last):short(r.from))).join(" · ")}</p>`:""}`)}
+  <div class="two">${sec("Low readings",`${lows.length?`<p>${lows.length} finger prick${lows.length>1?"s":""} under 4:</p><ul>${lows.slice(-5).reverse().map(l=>`<li>${short(l.ds)}${l.t?" "+l.t:""}: <b>${f1(l.v)}</b>${l.ok?", next "+f1(l.ok.v)+(l.ok.ds!==l.ds?" on "+short(l.ok.ds):"")+(l.ok.t?" at "+l.ok.t:""):", no recheck logged"}</li>`).join("")}</ul>${lows.length>5?`<p>and ${lows.length-5} earlier</p>`:""}`:"<p>No finger pricks under 4.</p>"}
+      ${sst?`<p>Sensor: ${Math.round(sst.below*100)}% of readings under 3.9, on ${sens.length} day${sens.length===1?"":"s"}. Sensor lows aren't confirmed by finger prick.</p>`:""}`)}
+    ${sec("Symptoms by injection dose",DR.length?`<table><tr><th></th><th>Days</th><th>Fasting</th>${SX.map(x=>`<th>${x[1]}</th>`).join("")}</tr>${DR.map(r=>`<tr><td>${doseLab(r.dose)}</td><td>${r.days}</td><td>${f1(mean(r.f))}</td>${SX.map(x=>`<td>${r.sx[x[0]]||"—"}</td>`).join("")}</tr>`).join("")}</table>`:`<p>${sxN?sxN+" symptoms logged, no injections logged.":"None logged."}</p>`)}</div>
+  ${sec("Questions for today",`<textarea id="gpq" class="noprint" rows="5" maxlength="700" placeholder="One question per line" aria-label="Questions for the GP">${esc(D.gpq||"")}</textarea>
+    <div id="gpqp" class="ponly">${qHtml(D.gpq)}</div><div id="gpqm" class="noprint" style="font-size:12px;color:#555;margin-top:4px">${esc(qMsg||"Saves by itself, encrypted with your sync data.")}</div>`)}
+  <footer>Self-recorded in Stint. First and last 7 days are averages. Printed ${pretty(today)} ${today.slice(0,4)}.</footer></div>`;
+}
+const qHtml=t=>{const q=String(t||"").split("\n").map(x=>x.trim()).filter(Boolean);return q.length?`<ol>${q.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`:`<div style="height:70px"></div>`};
+/* only the questions are written back: take the newest synced copy, set that one field, push it */
+let qChain=Promise.resolve(), qTimer=null;
+function saveQ(text){qChain=qChain.then(async()=>{
+  try{
+    if(cfg&&cfg.key){
+      const k=await crypto.subtle.importKey("raw",unb64(cfg.key),{name:"AES-GCM"},false,["encrypt","decrypt"]);
+      let ok=false;
+      for(let i=0;i<3&&!ok;i++){const rem=await pull(cfg);if(!rem)throw new Error("No synced data found.");
+        const d=await open_(rem.env,k);d.gpq=text;d.lastSave=Date.now();ok=await push(cfg,await seal(d,k,cfg.salt),rem.sha);}
+      if(!ok) throw new Error("Couldn't save. Try again.");
+    } else {const d=JSON.parse(localStorage.getItem(LOCAL_KEY)||"null");if(!d)throw new Error("Nothing to save to on this browser.");d.gpq=text;localStorage.setItem(LOCAL_KEY,JSON.stringify(d));}
+    D.gpq=text; const el=document.getElementById("gpq"); if(!el||el.value===text) qDirty=false; qMsg="Saved.";
+  }catch(e){qMsg="Not saved: "+(e.message||"try again")+" It will still print."}
+  const m=document.getElementById("gpqm"); if(m) m.textContent=qMsg;
+})}
+document.addEventListener("input",e=>{if(e.target.id!=="gpq")return;qDirty=true;const v=e.target.value;D.gpq=v;
+  document.getElementById("gpqp").innerHTML=qHtml(v);document.getElementById("gpqm").textContent="Saving…";
+  clearTimeout(qTimer);qTimer=setTimeout(()=>saveQ(v),1500)});
+
 /* symptoms, lined up with injection days and fasting glucose */
 const SX=[["nausea","Nausea","#F5A524"],["vomit","Vomited","#dc3c3d"],["low","Low sugar","#A17BFF"],["reflux","Reflux","#00a888"]];
 function symptomsCard(ds){
@@ -396,8 +478,8 @@ function symptomsCard(ds){
   const cell=(k,inner,c,tip)=>`<i title="${esc(tip)}" style="width:12px;height:18px;border-radius:2px;display:flex;align-items:center;justify-content:center;font:600 9px/1 var(--mono);color:#fff;${c?"background:"+c:"box-shadow:inset 0 0 0 1px var(--grid)"}">${inner||""}</i>`;
   const row=(lab,fn)=>`<div style="display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center;margin-top:6px"><div style="font-size:13px">${lab}</div><div class="strip">${ds.map(fn).join("")}</div></div>`;
   let s=`<div class="card"><div class="row"><div class="eyebrow">Symptoms, injection days and fasting</div><span class="mono muted" style="font-size:12px">${total} symptom${total===1?"":"s"} logged</span></div>`;
-  if(!total){s+=`<div class="muted" style="font-size:14px;margin-top:8px">No symptoms logged in this period. Tap them in Stint when they happen and they'll line up here.</div></div>`;return s}
-  s+=row(esc(labels().weekly||"Weekly injection"),k=>cell(k,"",day(k).wegovy?COL.y:null,pretty(k)+(day(k).wegovy?": injection":"")));
+  if(!total&&!inj.length){s+=`<div class="muted" style="font-size:14px;margin-top:8px">No symptoms logged in this period. Tap them in Stint when they happen and they'll line up here.</div></div>`;return s}
+  s+=row(esc(labels().weekly||"Weekly injection"),k=>cell(k,"",day(k).wegovy?COL.y:null,pretty(k)+(day(k).wegovy?": injection"+(day(k).dose?" "+day(k).dose+" mg":""):"")));
   SX.forEach(([key,l,c])=>{if(!ds.some(k=>sx(k).some(x=>x.k===key)))return;
     s+=row(l,k=>{const e=sx(k).filter(x=>x.k===key);return cell(k,e.length>1?e.length:"",e.length?c:null,pretty(k)+": "+(e.length?e.length+"× "+l.toLowerCase()+(e.some(x=>x.t)?" ("+e.map(x=>x.t).filter(Boolean).join(", ")+")":""):"none"))})});
   s+=row("Fasting glucose",k=>{const v=gl(k,["f"]);const m=v.length?mean(v):null;
@@ -409,6 +491,9 @@ function symptomsCard(ds){
       ${B.map(([l,a,b])=>{const dd=ds.filter(k=>{const n=since(k);return n!=null&&n>=a&&n<=b&&k<=today});
         return `<tr><td style="font-family:inherit">${l}</td><td>${dd.length}</td>${SX.map(([key])=>{const n=dd.reduce((t,k)=>t+sx(k).filter(x=>x.k===key).length,0);return `<td>${n||"—"}</td>`}).join("")}</tr>`}).join("")}</table></div>`;
   }
+  const DR=doseRows(ds);
+  if(DR.length) s+=`<div class="tw"><table class="t" style="margin-top:14px"><tr><th>Injection dose</th><th>Injections</th><th>Days</th><th>Avg fasting</th>${SX.map(x=>`<th>${x[1]}</th>`).join("")}</tr>
+    ${DR.map(r=>`<tr><td style="font-family:inherit">${doseLab(r.dose)}</td><td>${r.n}</td><td>${r.days}</td><td>${f1(mean(r.f))}</td>${SX.map(x=>`<td>${r.sx[x[0]]||"—"}</td>`).join("")}</tr>`).join("")}</table></div>`;
   return s+`<div class="note">Lines up symptoms with the weekly injection and the morning number. A cluster in the first couple of days after the injection is the pattern worth showing the GP when the dose comes up.</div></div>`;
 }
 function summaryLine(ds){
@@ -431,7 +516,8 @@ function unlockForm(){
 }
 document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-act]"); if(!b) return; const a=b.dataset.act;
-  if(a==="range"){range=b.dataset.r;render()}
+  if(a==="view"){view=view==="gp"?"full":"gp";try{history.replaceState(null,"",view==="gp"?"#gp":location.pathname)}catch(err){}render();window.scrollTo(0,0)}
+  else if(a==="range"){range=b.dataset.r;render()}
   else if(a==="refresh"){load()}
   else if(a==="print"){window.print()}
   else if(a==="unlock"){
@@ -440,7 +526,7 @@ document.addEventListener("click",async e=>{
     try{await unlock(r,t,p,m)}catch(err){status=err.message||"Couldn't unlock.";statusErr=true;busy=false;render()}
   }
 });
-window.addEventListener("focus",()=>{if(D&&cfg&&!busy)load()});
+window.addEventListener("focus",()=>{if(D&&cfg&&!busy&&!qDirty)load()});
 render(); load();
 </script>
 </body>

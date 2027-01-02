@@ -58,11 +58,12 @@ input{font:inherit;}
 <script src="nav.js"></script>
 <script src="sync-core.js"></script>
 <script src="cgm-core.js"></script>
+<script src="care-core.js"></script>
 <script src="shot-core.js"></script>
 <script>
 /* ---------------- constants ---------------- */
 const KEY = "stint-data-v1";
-const VERSION = "3.8";
+const VERSION = "3.9";
 
 const C = {line:"#2C3340",purple:"#A17BFF",green:"#3FBF7F",amber:"#F5A524",red:"#E5484B",
            teal:"#3FB6C4",text:"#E8EAF0",muted:"#79839A",surface:"#1B202B"};
@@ -222,7 +223,9 @@ function logicalToday(){const n=new Date(); if(n.getHours()<4) n.setDate(n.getDa
 const today=logicalToday();
 let viewDate=today;
 let showReview=false;
-let gluTag=null;
+let gluTag=null, bpSlot=null;
+const bpSlotNow=()=>{const h=new Date().getHours();return h>=4&&h<12?"am":"pm"};
+const nextSlot=s=>bpSlot||(viewDate===today?bpSlotNow():s.am.length<BP_PER?"am":"pm");
 /* targets: fasting / before a meal 6-8, two hours after a meal 6-10 */
 // default type for the next reading: fasting first thing if none yet, otherwise 2h after
 const gluDefault=glu=>!glu.some(r=>r.k==="f")&&new Date().getHours()<11?"f":"a";
@@ -315,6 +318,29 @@ function patch(f){
 }
 
 const labels0=()=>S.medLabels||{};
+const bpWeek_=()=>bpWeek(S.plan,S.days,today);
+
+/* dose per injection: type a dose once and it becomes a one-tap choice. Doses live in synced data, never in this file */
+let doseOpen=false;
+function doseBlock(){
+  const all=shots(S.days,today); if(!all.length) return "";
+  const opts=[...new Set(all.map(s=>s.dose).filter(v=>v!=null))].sort((a,b)=>a-b).slice(-4);
+  const row=(s,lab)=>`<div style="display:flex;align-items:center;gap:6px;margin-top:8px">
+    <span style="flex:1;font-size:13px;color:${s.dose==null?C.amber:C.muted}">${lab}</span>
+    ${opts.map(o=>{const on=s.dose===o;return `<button data-act="dose" data-d="${s.ds}" data-v="${o}" class="mono" style="height:34px;padding:0 9px;border-radius:4px;font-size:12px;
+      border:1px solid ${on?C.teal:C.line};background:${on?"#12262B":"var(--surfaceHi)"};color:${on?C.teal:C.muted}">${o}</button>`}).join("")}
+    <input class="dosein mono" data-d="${s.ds}" inputmode="decimal" placeholder="mg" aria-label="Dose in mg for ${pretty(s.ds)}"
+      style="width:52px;height:34px;text-align:center;background:var(--surfaceHi);border:1px solid var(--line);border-radius:4px;color:var(--text);font-size:12px"></div>`;
+  const cur=all.find(s=>s.ds===viewDate)||all[all.length-1], rest=all.filter(s=>s!==cur).reverse(), miss=rest.filter(s=>s.dose==null).length;
+  return `<div class="mt3" style="border-top:1px solid var(--line);padding-top:4px">
+    ${row(cur,cur.dose==null?"Dose on "+short(cur.ds)+"?":"Dose on "+short(cur.ds)+": "+cur.dose+" mg")}
+    ${rest.length?`<button class="link mt3" data-act="doseopen">${doseOpen?"Hide":"Earlier doses"+(miss?" ("+miss+" not set)":"")}</button>`:""}
+    ${doseOpen?rest.slice(0,10).map(s=>row(s,short(s.ds)+(s.dose==null?": not set":": "+s.dose+" mg"))).join(""):""}</div>`;
+}
+function setDose(ds,v){
+  if(!(v>0&&v<=100)||!S.days[ds]) return;
+  S.days[ds]=Object.assign({},S.days[ds],{dose:Math.round(v*1000)/1000,_m:Date.now()});save();render();
+}
 
 /* per-week averages across the plan, for the GP visit */
 function weeksTable(P){
@@ -347,8 +373,8 @@ function safety(){
   const out=[];
   const hiF=[0,1,2].every(i=>{const f=gluOf(addDays(today,-i),["f"]);return f.length&&Math.max.apply(null,f)>15});
   if(hiF) out.push({c:C.amber,t:"Call the GP",m:"Fasting glucose over 15 three mornings running. The plan says call the GP today or tomorrow."});
-  const lo=gluOf(today,["f","b","a","o"]).some(v=>v<4);
-  if(lo) out.push({c:C.red,t:"Low reading",m:"Under 4: eat something sugary now and recheck in 15 minutes."});
+  const lo=lowAlert(S.days,today);
+  if(lo) out.push({c:lo.state==="now"?C.red:C.amber,t:lo.title,m:lo.msg});
   const bk=Object.keys(S.days).filter(k=>S.days[k].bp&&between(k,today)<=7).sort();
   const last=bk.length?S.days[bk[bk.length-1]].bp:null;
   if(last&&(last[0]>=180||last[1]>=120))
@@ -453,14 +479,21 @@ function render(){
     const pct=Math.min(Math.max((P.dayIn-1)/P.total,0),1);
     const sat=dayName(viewDate)==="Sat";
     const bpWeek=(()=>{let n=0;for(let i=0;i<7;i++){const x=S.days[addDays(viewDate,-i)];if(x&&x.bp)n++}return n})();
-    const items=[];
+    const items=[]; let bpPM=null;
     items.push({l:"Sleep last night",s:typeof d.sleep==="number"?(d.sleep>=9?"9h+":d.sleep<=4?"4h or less":d.sleep+"h"):"hours",on:typeof d.sleep==="number",chips:[4,5,6,7,8,9]});
     items.push({l:"Fasting glucose",s:"before breakfast",on:gluOf(viewDate,["f"]).length>0,act:"goto",to:"glu",tag:"f"});
     items.push({l:"Morning meds",s:labels0().am,on:!!(d.medsAM??d.meds),act:"med",k:"medsAM"});
-    if(P.week===1||d.bp||bpWeek<2||sat)
+    const BW=bpWeek_(), bs=bpSlots(d);
+    if(BW&&viewDate>=BW.from&&viewDate<=BW.to){
+      const it=(k,l,s)=>({l,s:bs[k].length+" of 2 · "+s,on:bs[k].length>=BP_PER,act:"goto",to:"sys",slot:k});
+      items.splice(items.length-1,0,it("am","BP · morning","before meds and food"));
+      bpPM=it("pm","BP · evening","before food and night meds");
+    }
+    else if(P.week===1||d.bp||bpWeek<2||sat)
       items.push({l:"Blood pressure",s:P.week===1?"daily in week 1":"twice a week · "+bpWeek+" this week",on:!!d.bp,act:"goto",to:"sys"});
     if(sat||typeof d.wt==="number") items.push({l:"Weigh-in",s:"Saturday",on:typeof d.wt==="number",act:"goto",to:"wt"});
     if(wDue||d.wegovy) items.push({l:labels0().weekly||"Weekly injection",s:d.wegovy?"done":lastW?"day "+sinceW:"once a week",on:!!d.wegovy,act:"wegovy"});
+    if(bpPM) items.push(bpPM);
     items.push({l:"Walk after dinner",s:"10 to 15 min",on:!!d.walk,act:"walk"});
     items.push({l:"Night meds",s:labels0().pm,on:!!(d.medsPM??d.meds),act:"med",k:"medsPM"});
     items.push({l:"Alcohol-free",s:typeof d.drinks==="number"&&d.drinks>0?d.drinks+" logged":"",on:d.drinks===0,act:"af"});
@@ -487,7 +520,7 @@ function render(){
         <span style="flex:1;font-size:15px;color:${i.on?C.muted:C.text}">${i.l}</span>
         <span style="display:flex;gap:4px">${i.chips.map(n=>{const on=d.sleep===n;return `<button data-act="sleep" data-h="${n}" style="width:30px;height:30px;border-radius:4px;
           font-family:var(--mono);font-size:12px;border:1px solid ${on?C.teal:C.line};background:${on?"#12262B":"var(--surfaceHi)"};color:${on?C.teal:C.muted}">${n===4?"≤4":n===9?"9+":n}</button>`}).join("")}</span>
-      </div>`:`<button data-act="${i.act}" ${i.k?`data-k="${i.k}"`:""} ${i.to?`data-to="${i.to}"`:""} ${i.tag?`data-tag="${i.tag}"`:""}
+      </div>`:`<button data-act="${i.act}" ${i.k?`data-k="${i.k}"`:""} ${i.to?`data-to="${i.to}"`:""} ${i.tag?`data-tag="${i.tag}"`:""} ${i.slot?`data-slot="${i.slot}"`:""}
         style="width:100%;display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);text-align:left">
         <span style="width:22px;height:22px;flex:none;border-radius:4px;border:1px solid ${i.on?C.green:C.line};
           background:${i.on?C.green+"33":"transparent"};box-shadow:${i.on?glow(C.green,8):"none"};
@@ -501,6 +534,14 @@ function render(){
         <button class="link" data-act="editplan">Edit plan</button></div>
       ${showWeeks?weeksTable(P):""}
     </div>`);
+    const BWc=bpWeek_();
+    if(BWc&&(BWc.on||(BWc.until>0&&BWc.until<=3))) h.push(`<div class="card pad mt2" style="border-color:${C.teal}66">
+      <div class="row"><span class="eyebrow" style="color:${C.teal}">BP week</span>
+        <span class="mono" style="font-size:11px;color:var(--muted)">${BWc.on?"day "+BWc.day+" of 7 · "+BWc.n+"/28 readings":"starts "+pretty(BWc.from)}</span></div>
+      <div style="font-size:14px;margin-top:6px;line-height:1.5">Two readings each morning and evening, a minute apart, after sitting for 5 minutes. Take them before meds and food.</div>
+      <div class="mono mt2" style="font-size:12px;color:var(--muted)">${BWc.avg?`average so far <b style="color:var(--text)">${BWc.avg[0]}/${BWc.avg[1]}</b> · day 1 left out`:"Day 1 is practice. The average starts from day 2."}</div></div>`);
+    const okLow=lowList(S.days,today,today,today).filter(l=>l.ok);
+    if(okLow.length&&!lowAlert(S.days,today)) h.push(`<div class="mono mt2" style="font-size:11px;color:var(--muted);line-height:1.6">${okLow.map(l=>"Low "+l.v.toFixed(1)+(l.t?" at "+l.t:"")+", back to "+l.ok.v.toFixed(1)+(l.ok.t?" by "+l.ok.t:"")).join("<br>")}</div>`);
     safety().forEach(s=>h.push(`<div class="card pad mt2" style="border-color:${s.c};background:${s.c}14">
       <div class="eyebrow" style="color:${s.c}">${s.t}</div>
       <div style="font-size:14px;margin-top:4px;line-height:1.5">${s.m}</div></div>`));
@@ -554,7 +595,7 @@ function render(){
     </div>
     ${sx.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${sx.map((x,i)=>{const t=SX.find(z=>z[0]===x.k)||[x.k,x.k,C.muted];
       return `<button data-act="sxdel" data-i="${i}" class="mono" style="font-size:11px;padding:4px 8px;border:1px solid ${t[2]}66;border-radius:3px;color:${t[2]}">${t[1]}${x.t?" "+x.t:""} ×</button>`}).join("")}</div>`:""}
-    ${sx.some(x=>x.k==="low")?`<div style="font-size:13px;margin-top:10px;line-height:1.5;color:${C.amber}">Feeling low: check your sugar. Under 4, have fast sugar (juice or jelly beans) and recheck in 15 minutes.</div>`:""}
+    ${sx.some(x=>x.k==="low"&&!okSince(S.days,viewDate,x.t,today))?`<div style="font-size:13px;margin-top:10px;line-height:1.5;color:${C.amber}">Feeling low: check your sugar. Under 4, have fast sugar (juice or jelly beans) and recheck in 15 minutes.</div>`:""}
   </div>`);
   h.push(`<div class="row mt2"><span></span><button class="link" data-act="editlabels">${editLabels?"Done":"Edit med names"}</button></div>`);
   if(editLabels) h.push(`<div class="card pad mt2">
@@ -573,7 +614,8 @@ function render(){
     ${shotHtml(shotInfo(S.days,today),pretty,addDays)}
     <button data-act="wegovy" class="mt3" style="width:100%;padding:12px 0;border-radius:4px;font-size:14px;
       border:1px solid ${d.wegovy?C.green:C.line};background:${d.wegovy?"#16241E":"var(--surfaceHi)"};color:${d.wegovy?C.green:C.text}">
-      ${d.wegovy?"✓ Taken "+(viewDate===today?"today":pretty(viewDate))+" · tap to undo":"I took it "+(viewDate===today?"today":"on "+pretty(viewDate))}</button></div>`);
+      ${d.wegovy?"✓ Taken "+(viewDate===today?"today":pretty(viewDate))+" · tap to undo":"I took it "+(viewDate===today?"today":"on "+pretty(viewDate))}</button>
+    ${doseBlock()}</div>`);
 
   /* drinks */
   h.push(`<div class="card pad mt2">
@@ -776,22 +818,25 @@ function render(){
   /* BP */
   {
     const rd=d.bpR||(d.bp?[d.bp]:[]);
+    const bs=bpSlots(d), slot=nextSlot(bs), open=bs.am.length<BP_PER||bs.pm.length<BP_PER;
     const bpc=v=>v[0]>=160||v[1]>=100?C.amber:v[0]<130&&v[1]<80?C.green:C.text;
     h.push(`<div class="card pad mt2">
       <div class="row" style="align-items:baseline"><span style="font-size:16px">Blood pressure</span>
         <span class="mono" style="font-size:10px;color:var(--muted)">target under 130/80</span></div>
       ${rd.length?`<div class="row mt3"><span class="mono" style="font-size:11px;color:var(--muted)">
-          ${rd.map(r=>r[0]+"/"+r[1]).join(" · ")}${rd.length>1?" · avg":""}</span>
+          ${["am","pm","any"].filter(k=>bs[k].length).map(k=>(k==="any"?"":k+" ")+bs[k].map(r=>r[0]+"/"+r[1]).join(" · ")).join("<br>")}</span>
         <span style="display:flex;align-items:center;gap:6px">
           <span class="mono" style="font-size:20px;color:${bpc(d.bp)}">${d.bp[0]}/${d.bp[1]}</span>
           <button class="mono" data-act="rmbp" style="font-size:15px;color:var(--muted);padding:0 8px">×</button></span></div>`:""}
-      ${rd.length<2?`<div class="mt3" style="display:flex;align-items:center;gap:8px">
-        <input id="sys" class="field" inputmode="numeric" placeholder="${rd.length?"2nd":"120"}" style="flex:1">
+      ${open?`<div class="mt3" style="display:flex;gap:6px">${[["am","Morning"],["pm","Evening"]].map(([k,l])=>{const on=slot===k;return `<button data-act="bpslot" data-k="${k}" style="flex:1;height:36px;border-radius:4px;
+        border:1px solid ${on?C.teal:C.line};background:${on?"#12262B":"var(--surface)"};font-size:12px;color:${on?C.teal:C.muted}">${l} ${bs[k].length}/2</button>`}).join("")}</div>`:""}
+      ${open&&bs[slot].length<BP_PER?`<div class="mt2" style="display:flex;align-items:center;gap:8px">
+        <input id="sys" class="field" inputmode="numeric" placeholder="${bs[slot].length?"2nd":"120"}" style="flex:1">
         <span style="color:var(--muted)">/</span>
         <input id="dia" class="field" inputmode="numeric" placeholder="80" style="flex:1">
         <button class="mono" data-act="logbp" style="height:44px;padding:0 12px;background:var(--surfaceHi);
           border:1px solid var(--line);border-radius:4px;font-size:11px;letter-spacing:.12em">ADD</button></div>`:""}
-      <div class="mono mt2" style="font-size:11px;color:var(--muted)">Sit 5 min, two readings a minute apart. Stint averages them.</div></div>`);
+      <div class="mono mt2" style="font-size:11px;color:var(--muted)">Sit 5 min, two readings a minute apart. Stint averages the day.</div></div>`);
   }
 
   /* weight */
@@ -1181,10 +1226,13 @@ async function doBackup(){
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]"); if(!b) return;
   const a=b.dataset.act, d=day();
-  if(a==="prevday"){ if(between(viewDate,today)<45){viewDate=addDays(viewDate,-1);render()} }
-  else if(a==="nextday"){ if(viewDate!==today){viewDate=addDays(viewDate,1);render()} }
+  if(a==="prevday"){ if(between(viewDate,today)<45){bpSlot=null;viewDate=addDays(viewDate,-1);render()} }
+  else if(a==="nextday"){ if(viewDate!==today){bpSlot=null;viewDate=addDays(viewDate,1);render()} }
   else if(a==="med") patch({[b.dataset.k]: !(d[b.dataset.k]??d.meds)});
-  else if(a==="wegovy") patch({wegovy:!d.wegovy});
+  else if(a==="wegovy") patch(d.wegovy?{wegovy:false,dose:null}:{wegovy:true});
+  else if(a==="doseopen"){doseOpen=!doseOpen;render()}
+  else if(a==="dose") setDose(b.dataset.d,parseFloat(b.dataset.v));
+  else if(a==="bpslot"){bpSlot=b.dataset.k;render()}
   else if(a==="food") patch({food:!d.food});
   else if(a==="sx"){const n=new Date(), t=viewDate===today?String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0"):"";
     patch({sx:(d.sx||[]).concat([{k:b.dataset.k,t,id:Date.now()}])});}
@@ -1224,10 +1272,11 @@ document.addEventListener("click",e=>{
   else if(a==="logbp"){const s=parseInt(document.getElementById("sys").value,10),
     di=parseInt(document.getElementById("dia").value,10);
     if(!(s>=60&&s<=260&&di>=30&&di<=180)) return;
-    const r=(d.bpR||(d.bp?[d.bp]:[])).concat([[s,di]]);
+    const r=(d.bpR||(d.bp?[d.bp]:[])).concat([[s,di,nextSlot(bpSlots(d)),Math.max(Date.now(),...(d.bpR||[]).map(x=>(x[3]||0)+1))]]);
     const m=i=>Math.round(r.reduce((t,x)=>t+x[i],0)/r.length);
+    if(bpSlots({bpR:r})[r[r.length-1][2]].length>=BP_PER) bpSlot=null;
     patch({bpR:r,bp:[m(0),m(1)]});}
-  else if(a==="rmbp") patch({bp:null,bpR:null});
+  else if(a==="rmbp") {bpSlot=null;patch({bp:null,bpR:null});}
   else if(a==="logwt"){const v=parseFloat(document.getElementById("wt").value.replace(",","."));
     if(v>30&&v<300) patch({wt:Math.round(v*10)/10});}
   else if(a==="rmwt") patch({wt:null});
@@ -1236,6 +1285,7 @@ document.addEventListener("click",e=>{
   else if(a==="af") patch({drinks:d.drinks===0?null:0});
   else if(a==="goto"){
     if(b.dataset.tag) gluTag=b.dataset.tag;
+    if(b.dataset.slot) bpSlot=b.dataset.slot;
     render();
     const el=document.getElementById(b.dataset.to);
     if(el){el.scrollIntoView({block:"center",behavior:"smooth"});el.focus({preventScroll:true});}}
@@ -1301,6 +1351,7 @@ document.addEventListener("click",e=>{
 });
 
 document.addEventListener("change",e=>{
+  if(e.target.classList&&e.target.classList.contains("dosein")){setDose(e.target.dataset.d,parseFloat(e.target.value.replace(",",".")));return}
   if(e.target.classList&&e.target.classList.contains("gtime")){
     const g=(day().glu||[]).slice(), i=parseInt(e.target.dataset.i,10);
     if(g[i]){g[i]=Object.assign({},g[i],{t:e.target.value||""});patch({glu:sortGlu(g)})}
